@@ -124,7 +124,8 @@ class TestYearEndRefund(unittest.TestCase):
                 m = re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8"))
                 if m:
                     titles.append(m.group(1))
-            self.assertFalse([t for t in titles if "2026" in t])
+            # the year-end page names the settlement (tax) year on purpose
+            self.assertFalse([t for t in titles if "2026" in t and "귀속" not in t])
 
 
 class TestRolloverSchedule(unittest.TestCase):
