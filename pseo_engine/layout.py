@@ -29,8 +29,25 @@ BRAND = "핀툴랩"
 ASSET_VERSIONS: dict[str, str] = {}
 
 
+# Stage 3: (bundle file under assets/, data-widget names it handles), filled by generator._write_assets
+WIDGET_BUNDLES: list[tuple[str, frozenset[str]]] = []
+_WIDGET_ATTR = re.compile(r'data-widget="([^"]+)"')
+
+
 def asset_v(name: str) -> str:
     return ASSET_VERSIONS.get(name, "0")
+
+
+def widget_scripts(body: str, asset_prefix: str) -> str:
+    """Deferred <script> tags for the widget bundles this page needs (after app.js, original order)."""
+    present = set(_WIDGET_ATTR.findall(body))
+    if not present:
+        return ""
+    return "".join(
+        f'<script src="{_esc(asset_prefix)}assets/{name}?v={asset_v(name)}" defer></script>\n'
+        for name, names in WIDGET_BUNDLES
+        if names & present
+    )
 
 
 BRAND_EN = "FinToolLab"
@@ -409,7 +426,7 @@ def footer_html(bp: str, lang: str, as_of: str) -> str:
         '<footer class="ygg-footer" lang="ko">\n'
         f'  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">서비스</h2><ul>{svc}</ul></nav>\n'
         f'  <nav class="ft-info" aria-labelledby="ft-info"><h2 id="ft-info">사이트 정보</h2><ul>{info}</ul></nav>\n'
-        '  <p>일부 링크는 제휴 링크이며 수수료를 받을 수 있습니다. <a class="inline" href="/about.html#affiliate">자세히 보기</a></p>\n'
+        '  <p>일부 링크는 제휴 링크이며 수수료를 받을 수 있습니다. <a class="inline" href="/about.html#affiliate">제휴 링크 정책</a></p>\n'
         f"  <p class=\"ymyl-disclaimer\">출처: 금융감독원, 국세청 · 기준일 {_esc(as_of)}</p>\n"
         "</footer>"
     )
@@ -594,6 +611,10 @@ def render_page(
         if val:
             site_verif += f'<meta name="{meta}" content="{_esc(val)}">'
     page_type = "hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool")
+    widget_js = widget_scripts(body, asset_prefix)
+    # the site's own favicon (static/ is copied into dist) instead of a 404 on the host root
+    icon_link = (f'<link rel="icon" href="{_esc(bp)}/favicon.ico" sizes="any">'
+                 if (cfg.dist_dir.parent / "static" / "favicon.ico").exists() else "")
     return f"""<!DOCTYPE html>
 <html lang="{lang}">
 <head>
@@ -611,6 +632,7 @@ def render_page(
   <meta name="twitter:card" content="summary_large_image">
   {site_verif}
   {HEAD_THEME_JS}
+  {icon_link}
   <link rel="stylesheet" href="{_esc(asset_prefix)}assets/style.css?v={asset_v("style.css")}">
   {extra_head}
   {adsense_head}
@@ -625,7 +647,7 @@ def render_page(
 </main>
 {footer_html(bp, lang, as_of)}
 <script src="{_esc(asset_prefix)}assets/app.js?v={asset_v("app.js")}" defer></script>
-{extra_scripts}
+{widget_js}{extra_scripts}
 </body>
 </html>
 """

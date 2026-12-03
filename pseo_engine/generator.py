@@ -122,6 +122,9 @@ ATTRIBUTION_JS = """
 """
 
 
+_WIDGET_NAME_RE = re.compile(r'data-widget="([^"]+)"')
+
+
 def _write_assets(dist_dir: Path) -> None:
     assets_dir = dist_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -247,16 +250,25 @@ def _write_assets(dist_dir: Path) -> None:
   });
 })();
 """
-    app_js = "\n".join([js, EXTRA_WIDGET_JS, TOOLS_JS, PUBLIC_HUBS_JS, MEGA_EXPANSION_JS, ULTRA_EXPANSION_JS, ATTRIBUTION_JS])
+    # Stage 3 (2.3 JS budget): app.js = core calculators + attribution; each widget family ships as its own
+    # deferred bundle that layout.render_page adds only on pages carrying one of its data-widget names.
+    app_js = "\n".join([js, ATTRIBUTION_JS])
     (assets_dir / "app.js").write_text(app_js, encoding="utf-8")
+    layout.WIDGET_BUNDLES.clear()
+    for bundle, src in (("w-extra.js", EXTRA_WIDGET_JS), ("w-tools.js", TOOLS_JS), ("w-hubs.js", PUBLIC_HUBS_JS),
+                        ("w-mega.js", MEGA_EXPANSION_JS), ("w-ultra.js", ULTRA_EXPANSION_JS)):
+        (assets_dir / bundle).write_text(src, encoding="utf-8")
+        layout.WIDGET_BUNDLES.append((bundle, frozenset(_WIDGET_NAME_RE.findall(src))))
     ds_dir = assets_dir / "ds"
     ds_dir.mkdir(parents=True, exist_ok=True)
     for name in ("search.js", "search_synonyms.json"):
         (ds_dir / name).write_bytes((WEB / "ds" / name).read_bytes())
     # P-21: each asset's ?v= = first 10 hex of the sha256 of that shipped file's bytes
     layout.ASSET_VERSIONS.clear()
-    for name, path in (("style.css", assets_dir / "style.css"), ("app.js", assets_dir / "app.js"),
-                       ("ds/search.js", ds_dir / "search.js")):
+    shipped = [("style.css", assets_dir / "style.css"), ("app.js", assets_dir / "app.js"),
+               ("ds/search.js", ds_dir / "search.js")]
+    shipped += [(bundle, assets_dir / bundle) for bundle, _names in layout.WIDGET_BUNDLES]
+    for name, path in shipped:
         layout.ASSET_VERSIONS[name] = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
 
 
