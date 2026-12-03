@@ -333,22 +333,98 @@ def _load_json(path: Path) -> dict[str, Any]:
         return {}
 
 
+_LASTMOD_RE = re.compile(r"<url>\s*<loc>([^<]+)</loc>\s*<lastmod>([0-9]{4}-[0-9]{2}-[0-9]{2})", re.S)
+
+
+def parse_sitemap_lastmods(xml_text: str) -> dict[str, str]:
+    return {html.unescape(loc.strip()): d for loc, d in _LASTMOD_RE.findall(xml_text or "")}
+
+
+def fetch_live_lastmods(site_url: str, *, timeout: float = 10.0) -> dict[str, str]:
+    """GET the live sitemap.xml (read-only). Any failure -> {} (lastmod falls back to today)."""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"{site_url.rstrip('/')}/sitemap.xml", timeout=timeout) as resp:
+            return parse_sitemap_lastmods(resp.read().decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001 - network is optional here
+        return {}
+
+
+@dataclass
+class HashRun:
+    """R-16 state for one build: lastmod = day the main-content hash last changed.
+
+    The previous ``data/page_hashes.json`` (restored from the ``pseo-hashes-${run_id}`` cache)
+    is snapshotted once, so both index-policy passes of a build compare against the same
+    baseline. Cache miss (file absent) -> dates come from the live sitemap lastmod and this
+    run sends 0 IndexNow URLs; cache hit -> only URLs whose hash changed are submitted.
+    """
+
+    data_dir: Path
+    site_url: str
+    today: date
+    cache_hit: bool
+    previous: dict[str, Any]
+    live_lastmods: dict[str, str] = field(default_factory=dict)
+    changed: set[str] = field(default_factory=set)
+    indexable: set[str] = field(default_factory=set)
+
+    @classmethod
+    def begin(
+        cls,
+        data_dir: Path,
+        site_url: str,
+        *,
+        today: date | None = None,
+        live_fetch: bool = False,
+        fetcher: Any = None,
+    ) -> "HashRun":
+        path = data_dir / "page_hashes.json"
+        previous = _load_json(path) if path.exists() else {}
+        cache_hit = bool(previous)
+        live: dict[str, str] = {}
+        if not cache_hit and (live_fetch or fetcher is not None):
+            live = (fetcher or fetch_live_lastmods)(site_url)
+        return cls(data_dir, site_url, today or today_kst(), cache_hit, previous, live)
+
+    def dates(self, pages: dict[str, str]) -> dict[str, str]:
+        path = self.data_dir / "page_hashes.json"
+        store = _load_json(path)
+        base = self.site_url.rstrip("/")
+        out: dict[str, str] = {}
+        for rel, page_html in pages.items():
+            digest = hashlib.sha256(main_text(page_html).encode("utf-8")).hexdigest()[:16]
+            prev = self.previous.get(rel)
+            if isinstance(prev, dict) and prev.get("hash") == digest and prev.get("date"):
+                out[rel] = prev["date"]
+            else:
+                if self.cache_hit:
+                    out[rel] = self.today.isoformat()
+                    self.changed.add(rel)
+                else:
+                    url = f"{base}/{rel}"
+                    alt = f"{base}/{rel[: -len('index.html')]}" if rel.endswith("index.html") else url
+                    out[rel] = self.live_lastmods.get(url) or self.live_lastmods.get(alt) or self.today.isoformat()
+            store[rel] = {"hash": digest, "date": out[rel]}
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(store, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+        return out
+
+    def indexnow_urls(self) -> list[str]:
+        """Changed index URLs only; 0 on a cache miss (R-16)."""
+        if not self.cache_hit:
+            return []
+        base = self.site_url.rstrip("/")
+        rels = sorted(r for r in self.changed if r in self.indexable)
+        return [f"{base}/{r[: -len('index.html')]}" if r.endswith("index.html") else f"{base}/{r}" for r in rels]
+
+
 def content_dates(pages: dict[str, str], data_dir: Path, today: date) -> dict[str, str]:
     """dateModified = day the main-content hash last changed (data/page_hashes.json)."""
     path = data_dir / "page_hashes.json"
-    store = _load_json(path)
-    out: dict[str, str] = {}
-    for rel, page_html in pages.items():
-        digest = hashlib.sha256(main_text(page_html).encode("utf-8")).hexdigest()[:16]
-        prev = store.get(rel)
-        if isinstance(prev, dict) and prev.get("hash") == digest and prev.get("date"):
-            out[rel] = prev["date"]
-        else:
-            out[rel] = today.isoformat()
-            store[rel] = {"hash": digest, "date": out[rel]}
-    data_dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(store, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-    return out
+    run = HashRun(data_dir, "", today, True, _load_json(path) if path.exists() else {})
+    return run.dates(pages)
 
 
 def _urlset(entries: list[tuple[str, str]]) -> str:
@@ -382,8 +458,10 @@ def write_sitemaps(
 # ---------------------------------------------------------------- entry point
 
 
-def apply_index_policy(dist: Path, site_url: str, data_dir: Path, *, today: date | None = None) -> IndexSummary:
-    today = today or today_kst()
+def apply_index_policy(
+    dist: Path, site_url: str, data_dir: Path, *, today: date | None = None, hash_run: HashRun | None = None
+) -> IndexSummary:
+    today = hash_run.today if hash_run is not None else (today or today_kst())
     files = {
         str(p.relative_to(dist)): p
         for p in sorted(dist.rglob("*.html"))
@@ -397,7 +475,9 @@ def apply_index_policy(dist: Path, site_url: str, data_dir: Path, *, today: date
         print(f"::warning title=gsc_prefix::{exc}")
         gsc = None
     summary = decide(pages, gsc)
-    dates = content_dates(pages, data_dir, today)
+    dates = hash_run.dates(pages) if hash_run is not None else content_dates(pages, data_dir, today)
+    if hash_run is not None:
+        hash_run.indexable = {rel for rel, d in summary.decisions.items() if d.status == "index"}
     base = site_url.rstrip("/")
     for rel, page_html in pages.items():
         url = f"{base}/{rel}"

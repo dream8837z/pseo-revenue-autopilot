@@ -30,6 +30,7 @@ from pseo_engine.fetchers import (
     fetch_subsidy_programs,
 )
 from pseo_engine.generator import generate_site
+from pseo_engine.index_policy import HashRun
 from pseo_engine.indexer import submit_indexnow
 from pseo_engine.seo_audit import audit_dist
 from pseo_engine.social_poster import compose_daily_briefing, post_to_x
@@ -103,9 +104,11 @@ def cmd_run(cfg: SiteConfig) -> int:
         dry_run=cfg.dry_run,
     )
 
-    pages = generate_site(cfg, products, subsidies, is_sample_data=is_sample)
+    # R-16: snapshot page hashes before the build; cache miss -> live sitemap lastmod, IndexNow 0
+    hash_run = HashRun.begin(cfg.data_dir, cfg.site_url, live_fetch=not cfg.dry_run)
+    pages = generate_site(cfg, products, subsidies, is_sample_data=is_sample, hash_run=hash_run)
     report = audit_dist(cfg.dist_dir, site_url=cfg.site_url, data_dir=cfg.data_dir)
-    index_result = submit_indexnow(cfg, [p.url for p in pages])
+    index_result = submit_indexnow(cfg, hash_run.indexnow_urls())
 
     # 3) Self-Evolution tracking (detect new high-rate / new subsidy items vs previous run)
     highlights = [f"[금리] {p.bank_name} {p.product_name} ({p.max_rate_pct:.2f}%)" for p in products[:5]] + [

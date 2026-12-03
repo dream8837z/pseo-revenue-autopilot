@@ -52,7 +52,7 @@ class SiteConfig:
     def from_env(cls, base_dir: Path | None = None) -> "SiteConfig":
         root = base_dir or Path.cwd()
         _load_dotenv(root / ".env")
-        site_url = os.environ.get("SITE_URL", "https://example.com").rstrip("/")
+        site_url = os.environ.get("SITE_URL", "https://dream8837z.github.io/pseo-revenue-autopilot").rstrip("/")
         data_dir = Path(os.environ.get("DATA_DIR", "data"))
         dist_dir = Path(os.environ.get("DIST_DIR", "dist"))
         if not data_dir.is_absolute():
@@ -66,7 +66,7 @@ class SiteConfig:
                 "SITE_DESCRIPTION",
                 "예금 이자, 대출 월 상환액, 연봉 실수령액을 바로 계산해요. 계산 기준일과 출처를 함께 보여 드려요.",
             ),
-            contact_email=os.environ.get("CONTACT_EMAIL", "contact@example.com"),
+            contact_email=os.environ.get("CONTACT_EMAIL", "").strip(),
             finlife_api_key=os.environ.get("FINLIFE_API_KEY", "").strip(),
             data_go_kr_api_key=os.environ.get("DATA_GO_KR_API_KEY", "").strip(),
             adsense_client_id=os.environ.get("ADSENSE_CLIENT_ID", "").strip(),

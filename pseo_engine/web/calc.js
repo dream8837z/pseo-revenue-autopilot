@@ -39,6 +39,20 @@
       track('card_click', { slug: a.getAttribute('data-card') });
     }
   });
+  // R-13 search events (search.js is a byte-identical DS copy, so results are read from its list)
+  var searchTimer = null;
+  doc.addEventListener('input', function (e) {
+    var box = e.target && e.target.closest && e.target.closest('[data-ygg-search]');
+    if (!box) return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      var q = (e.target.value || '').trim();
+      if (!q) return;
+      var n = box.querySelectorAll('.ygg-search__opt:not(.ygg-search__all)').length;
+      track('search', { q_len: q.length, results: n });
+      if (!n) track('search_no_result', { q: q.slice(0, 30).replace(/[0-9]/g, '#') });
+    }, 800);
+  });
 
   // ---- .calc fields
   var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -137,6 +151,28 @@
       try { el.setSelectionRange(c, c); } catch (err) {}
     }
     if (el.getAttribute('aria-invalid') === 'true' && !validate(el)) setError(el, '');
+  }, true);
+  // P-08: widget result tables render at most once per animation frame. Field events inside a
+  // [data-widget] are held here (after the reformat listener above) and replayed once per frame.
+  var raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function (f) { return setTimeout(f, 16); };
+  var held = [], replaying = false;
+  window.__yggCalcFrames = 0;
+  doc.addEventListener('input', function (e) {
+    if (replaying) return;
+    var el = e.target, root = el && el.closest && el.closest('[data-widget]');
+    if (!root) return;
+    e.stopImmediatePropagation();
+    for (var i = 0; i < held.length; i++) { if (held[i].root === root) { held[i].el = el; return; } }
+    held.push({ root: root, el: el });
+    if (held.length > 1) return;
+    raf(function () {
+      var batch = held; held = [];
+      window.__yggCalcFrames += 1;
+      replaying = true;
+      try {
+        batch.forEach(function (h) { h.el.dispatchEvent(new Event('input', { bubbles: true })); });
+      } finally { replaying = false; }
+    });
   }, true);
   // chips: set a value, keep focus on the input
   doc.addEventListener('click', function (e) {

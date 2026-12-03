@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +17,7 @@ from pseo_engine.aff_policy import FinCpa
 from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
-from pseo_engine.index_policy import apply_index_policy
+from pseo_engine.index_policy import HashRun, apply_index_policy
 from pseo_engine.rates import site_year
 from pseo_engine.rep_blocks import REPRESENTATIVES, deposit_rep_block, loan_rep_block
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
@@ -59,6 +60,14 @@ def _esc(text: Any) -> str:
 def _adsense_slot(cfg: SiteConfig, slot_label: str) -> str:
     """P-13: no top/mid slots. The template layer renders one .ad-slot below the result (R-08, R-09)."""
     return ""
+
+
+def _contact_email_line(cfg: SiteConfig) -> str:
+    """P-15: an email is shown only when CONTACT_EMAIL is a real address (never example.*)."""
+    email = (cfg.contact_email or "").strip()
+    if not email or "@" not in email or re.search(r"@example\.(com|org|net)$", email, re.I):
+        return ""
+    return f' 이메일: <a href="mailto:{_esc(email)}">{_esc(email)}</a>'
 
 
 def _affiliate_box(category: str, placement: str, *, fin_cpa: FinCpa | None = None) -> str:
@@ -244,9 +253,11 @@ def _write_assets(dist_dir: Path) -> None:
     ds_dir.mkdir(parents=True, exist_ok=True)
     for name in ("search.js", "search_synonyms.json"):
         (ds_dir / name).write_bytes((WEB / "ds" / name).read_bytes())
-    # P-21: ?v= = first 10 hex of the sha256 over the shipped CSS + JS
-    digest = hashlib.sha256((css + app_js).encode("utf-8")).hexdigest()[:10]
-    layout.ASSET_VERSION = digest
+    # P-21: each asset's ?v= = first 10 hex of the sha256 of that shipped file's bytes
+    layout.ASSET_VERSIONS.clear()
+    for name, path in (("style.css", assets_dir / "style.css"), ("app.js", assets_dir / "app.js"),
+                       ("ds/search.js", ds_dir / "search.js")):
+        layout.ASSET_VERSIONS[name] = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
 
 
 def _build_product_table(products: list[FinancialProduct], rate_col_label: str) -> str:
@@ -317,8 +328,15 @@ def generate_site(
     subsidies: list[SubsidyProgram],
     *,
     is_sample_data: bool = False,
+    hash_run: HashRun | None = None,
 ) -> list[GeneratedPage]:
-    """Generate the full programmatic SEO static site into cfg.dist_dir."""
+    """Generate the full programmatic SEO static site into cfg.dist_dir.
+
+    ``hash_run`` (R-16) carries the page-hash baseline for lastmod and the changed-URL list
+    for IndexNow; when omitted one is started here (no live sitemap fetch in DRY_RUN).
+    """
+    if hash_run is None:
+        hash_run = HashRun.begin(cfg.data_dir, cfg.site_url, live_fetch=not cfg.dry_run)
     dist = cfg.dist_dir
     dist.mkdir(parents=True, exist_ok=True)
     _write_assets(dist)
@@ -896,7 +914,7 @@ def generate_site(
   <h2>2. 제휴 마케팅 고지</h2>
   <p>본 사이트 내 일부 링크는 제휴(CPA/어필리에이트) 링크이며, 해당 링크를 통한 신청·가입 시 운영자에게 소정의 수수료가 지급될 수 있습니다.</p>
   <h2>3. 문의처</h2>
-  <p>이메일: {_esc(cfg.contact_email)}</p>
+  <p>문의는 <a href="/contact.html">핀툴랩 문의 페이지</a>에서 받아요.{_contact_email_line(cfg)}</p>
 </section>""",
         ),
         (
@@ -986,11 +1004,11 @@ def generate_site(
                 (dist / item.name).write_bytes(item.read_bytes())
 
     # 10. 색인 정책(P-11: R-01~05·07·14): 실패는 배포 중단이 아니라 noindex/canonical + summary
-    apply_index_policy(dist, cfg.site_url, cfg.data_dir)
+    apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)
     for rel in hubs.build_all(cfg, dist, data_as_of, is_sample_data):
         if rel != "index.html":
             pages.append(GeneratedPage(rel, f"{cfg.site_url}/{rel.replace('index.html', '')}", rel, "", "hub"))
     taxonomy.write_nav_links(dist / "assets" / "ds" / "nav_links_ko.json", layout.base_path(cfg.site_url))
     # 2차: 홈·허브까지 포함해 sitemap·JSON-LD를 다시 쓴다(판정은 같은 입력이라 변하지 않음)
-    apply_index_policy(dist, cfg.site_url, cfg.data_dir)
+    apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)
     return pages

@@ -137,7 +137,9 @@ def audit_dist(dist_dir: Path, *, site_url: str | None = None, data_dir: Path | 
                 report.faq_page_ld.append(rel)
 
         # Check YMYL official source disclaimer
-        if "ymyl-disclaimer" not in content or "금융감독원" not in content:
+        # (EN pages: English disclaimer "not financial advice", P-16)
+        needle = "not financial advice" if '<html lang="en"' in content else "금융감독원"
+        if "ymyl-disclaimer" not in content or needle not in content:
             report.missing_ymyl_disclaimer.append(rel)
 
         # Tool pages must include interactive JS widget to avoid Thin Content penalty

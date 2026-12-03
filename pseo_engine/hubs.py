@@ -19,6 +19,7 @@ from pseo_engine import layout, taxonomy
 from pseo_engine.aff_policy import render_box
 
 _TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
+_LANG_RE = re.compile(r'<html lang="([a-zA-Z-]+)"')
 _ROBOTS_RE = re.compile(r'<meta name="robots" content="([^"]*)">')
 _CANON_RE = re.compile(r'<link rel="canonical" href="([^"]*)">')
 esc = lambda s: html.escape(str(s), quote=True)  # noqa: E731
@@ -81,6 +82,7 @@ class Tool:
     status: str  # index | variant
     slug: str
     group: str
+    lang: str = "ko"
 
 
 def scan_tools(dist: Path, site_url: str) -> list[Tool]:
@@ -101,7 +103,8 @@ def scan_tools(dist: Path, site_url: str) -> list[Tool]:
         canon = (_CANON_RE.search(text) or [None, ""])[1]
         url = f"{base}/{rel}"
         status = "index" if "noindex" not in robots and html.unescape(canon) == url else "variant"
-        tools.append(Tool(rel, url, f"{bp}/{rel}", title, status, cat["slug"], taxonomy.subgroup_for_rel(rel)))
+        lang = ((_LANG_RE.search(text) or [None, "ko"])[1] or "ko").lower()
+        tools.append(Tool(rel, url, f"{bp}/{rel}", title, status, cat["slug"], taxonomy.subgroup_for_rel(rel), lang))
     return tools
 
 
@@ -135,6 +138,22 @@ def _short(title: str, limit: int, strict: bool = False) -> str:
     return layout._cut_words(t, limit)
 
 
+_PHRASE_SEP_RE = re.compile(r"\s*(?:·|\||:|\()\s*")
+
+
+def _phrase(title: str, limit: int) -> str:
+    """Card description: whole phrases only, never cut mid-phrase (D9)."""
+    t = title.replace(" | 핀툴랩", "").strip()
+    if len(t) <= limit:
+        return t
+    best = ""
+    for m in _PHRASE_SEP_RE.finditer(t):
+        head = t[: m.start()].rstrip()
+        if head and len(head) <= limit:
+            best = head
+    return best or t
+
+
 def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False) -> str:
     bp = layout.base_path(cfg.site_url)
     cards = []
@@ -147,7 +166,7 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
             f'aria-describedby="cc-{slug}-d"><span class="card__title" id="cc-{slug}-t">{esc(c["nav_label"])}</span>'
             f'<span class="card__desc" id="cc-{slug}-d">{esc(c["desc"])}</span></a>'
         )
-        top = [t for t in _ordered([t for t in tools if t.slug == slug]) if t.status == "index"]
+        top = [t for t in _ordered([t for t in tools if t.slug == slug and t.lang == "ko"]) if t.status == "index"]
         top = sorted(top, key=lambda t: not re.search(r"[가-힣]", t.title))[:4]
         links = "".join(f'<li><a href="{esc(t.path)}">{esc(_short(t.title, 30))}</a></li>' for t in top)
         sections.append(
@@ -177,14 +196,15 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         asset_prefix="",
         raw_body=True,
         is_sample_data=is_sample_data,
-        extra_scripts='<script src="assets/ds/search.js" defer></script>',
+        extra_scripts=f'<script src="assets/ds/search.js?v={layout.asset_v("ds/search.js")}" defer></script>',
     )
 
 
 def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) -> str:
     bp = layout.base_path(cfg.site_url)
     slug = cat["slug"]
-    mine = _ordered([t for t in tools if t.slug == slug])
+    # KO hub groups list Korean pages only (English pages live under their EN successor sites)
+    mine = _ordered([t for t in tools if t.slug == slug and t.lang == "ko"])
     groups: dict[str, list[Tool]] = {}
     for t in mine:
         groups.setdefault(t.group or cat["h1"], []).append(t)
@@ -199,7 +219,7 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
         cards.append(
             f'<a class="card card--tool" href="{esc(t.path)}" data-card="{esc(t.rel)}" aria-labelledby="{cid}-t" '
             f'aria-describedby="{cid}-d"><span class="card__title" id="{cid}-t">{esc(_short(label, 14))}</span>'
-            f'<span class="card__desc" id="{cid}-d">{esc(_short(t.title, 40, strict=True))}</span></a>'
+            f'<span class="card__desc" id="{cid}-d">{esc(_phrase(t.title, 40))}</span></a>'
         )
     group_html = []
     for gi, label in enumerate(sorted(groups, key=_group_order)):
@@ -267,7 +287,7 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
         asset_prefix="../../",
         raw_body=True,
         hub_slug=slug,
-        extra_scripts='<script src="../../assets/ds/search.js" defer></script>',
+        extra_scripts=f'<script src="../../assets/ds/search.js?v={layout.asset_v("ds/search.js")}" defer></script>',
         as_of=as_of,
     )
 
@@ -280,7 +300,7 @@ def search_rows(tools: list[Tool], bp: str) -> list[dict]:
         if t.status != "index":
             continue
         rows.append(
-            {"t": _short(t.title, 30), "u": t.path, "c": taxonomy.BY_SLUG[t.slug]["nav_label"], "site": "pseo", "lang": "ko"}
+            {"t": _short(t.title, 30), "u": t.path, "c": taxonomy.BY_SLUG[t.slug]["nav_label"], "site": "pseo", "lang": t.lang}
         )
     return rows
 
@@ -302,6 +322,8 @@ def build_all(cfg, dist: Path, as_of: str, is_sample_data: bool = False) -> list
         d = dist / "category" / c["slug"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(build_category(cfg, dist, c, tools, as_of), encoding="utf-8")
-        (d / "search-index.json").write_text(_dump([r for r in rows if r["c"] == c["nav_label"]]), encoding="utf-8")
+        (d / "search-index.json").write_text(
+            _dump([r for r in rows if r["c"] == c["nav_label"] and r["lang"] == "ko"]), encoding="utf-8"
+        )
         written.append(f"category/{c['slug']}/index.html")
     return written

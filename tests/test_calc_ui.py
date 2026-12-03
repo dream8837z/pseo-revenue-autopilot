@@ -115,5 +115,30 @@ class TestCalcUi(unittest.TestCase):
         self.assertTrue(all(small), out)
 
 
+    def test_result_render_batched_per_frame(self) -> None:
+        """P-08: five synchronous inputs -> one requestAnimationFrame render with the last value."""
+        out = self.run_page(
+            """const sel = '[data-widget="deposit-calc"] [name="principal"]';
+            await page.waitForTimeout(100);
+            return await page.evaluate(async (sel) => {
+              const el = document.querySelector(sel);
+              const outEl = document.querySelector('[data-widget="deposit-calc"] [data-out="maturity"]');
+              const f0 = window.__yggCalcFrames;
+              const seen = [];
+              for (const v of ['1000000', '2000000', '3000000', '4000000', '10000000']) {
+                el.value = v; el.dispatchEvent(new Event('input', {bubbles: true}));
+                seen.push(outEl.textContent);
+              }
+              const sync = seen.every(t => t === seen[0]);
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              return {frames: window.__yggCalcFrames - f0, sync, before: seen[0], after: outEl.textContent};
+            }, sel);"""
+        )
+        self.assertEqual(out["frames"], 1, out)
+        self.assertTrue(out["sync"], out)  # nothing rendered synchronously inside the burst
+        self.assertNotEqual(out["after"], out["before"])
+        self.assertTrue(out["after"].startswith("10,"), out)
+
+
 if __name__ == "__main__":
     unittest.main()

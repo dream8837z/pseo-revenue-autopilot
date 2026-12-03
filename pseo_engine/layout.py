@@ -25,7 +25,14 @@ from urllib.parse import urlsplit
 from pseo_engine import taxonomy
 
 BRAND = "핀툴랩"
-ASSET_VERSION = "1"
+# P-21: ?v= per shipped asset = first 10 hex of that file's own sha256 (set by generator._write_assets)
+ASSET_VERSIONS: dict[str, str] = {}
+
+
+def asset_v(name: str) -> str:
+    return ASSET_VERSIONS.get(name, "0")
+
+
 BRAND_EN = "FinToolLab"
 TITLE_MAX_KO = 30
 TITLE_MAX_EN = 60
@@ -54,11 +61,29 @@ CHIPS: dict[tuple[str, str], list[tuple[str, int]]] = {
     ("salary-calc", "salary"): [("3천만", 30_000_000), ("5천만", 50_000_000), ("7천만", 70_000_000)],
 }
 
-SUCCESSOR = {
+_SUCCESSOR_DEFAULT = {
     "en": ("WealthStack", "/passive-income-microsaas-autopilot/", "Savings and dividend calculators"),
     "en-pro": ("WealthStack", "/passive-income-microsaas-autopilot/", "Savings and dividend calculators"),
     "en-tools": ("ToolForge", "/devtool-ai-utility-autopilot/", "Format and decode developer data"),
 }
+SUCCESSOR_MAP_PATH = Path(__file__).resolve().parents[1] / "data" / "en_successor_map.json"
+
+
+def load_successor_map(path: Path = SUCCESSOR_MAP_PATH) -> dict[str, tuple[str, str, str]]:
+    """P-16: data/en_successor_map.json (dir -> successor card); falls back to the built-in map."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        out = {
+            k: (v["name"], v["href"], v["line"])
+            for k, v in raw.items()
+            if not k.startswith("_") and isinstance(v, dict)
+        }
+        return out or dict(_SUCCESSOR_DEFAULT)
+    except (OSError, ValueError, KeyError, TypeError):
+        return dict(_SUCCESSOR_DEFAULT)
+
+
+SUCCESSOR = load_successor_map()
 
 ICON_MOON = (
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" '
@@ -304,7 +329,7 @@ def header_html(bp: str, current_slug: str | None, lang: str) -> str:
             '  <nav class="ygg-nav" aria-label="Main"><ul role="list">'
             '<li><a href="/passive-income-microsaas-autopilot/">Calculators</a></li>'
             '<li><a href="/devtool-ai-utility-autopilot/">Developer tools</a></li>'
-            '<li><a href="/" lang="ko" hreflang="ko">한국어(핀툴랩)</a></li></ul></nav>\n'
+            '<li><a href="/" hreflang="ko-KR">한국어(핀툴랩)</a></li></ul></nav>\n'
             f'  <button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false">{ICON_MOON}</button>\n'
             "</header>"
         )
@@ -353,6 +378,21 @@ def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str) -> str:
 
 
 def footer_html(bp: str, lang: str, as_of: str) -> str:
+    if lang == "en":
+        # P-16: English layout, no Korean footer block on EN pages
+        return (
+            '<footer class="ygg-footer">\n'
+            '  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">Services</h2><ul>'
+            '<li><a href="/passive-income-microsaas-autopilot/">WealthStack calculators</a></li>'
+            '<li><a href="/devtool-ai-utility-autopilot/">ToolForge developer tools</a></li>'
+            f'<li><a href="{bp}/" hreflang="ko-KR">FinToolLab (Korean)</a></li></ul></nav>\n'
+            '  <nav class="ft-info" aria-labelledby="ft-info"><h2 id="ft-info">Site info</h2><ul>'
+            '<li><a href="/about.html">About</a></li><li><a href="/contact.html">Contact</a></li>'
+            '<li><a href="/privacy.html">Privacy</a></li></ul></nav>\n'
+            '  <p>Some links are affiliate links and we may earn a commission.</p>\n'
+            f'  <p class="ymyl-disclaimer">Estimates only, not financial advice. Reviewed {_esc(as_of)}</p>\n'
+            "</footer>"
+        )
     svc = "".join(
         f'<li><a href="{bp}/category/{c["slug"]}/">{_esc(c["nav_label"])}</a></li>' for c in taxonomy.CATEGORIES
     )
@@ -528,7 +568,9 @@ def render_page(
     sample_banner = ""
     if is_sample_data and getattr(cfg, "dry_run", False):
         sample_banner = (
-            '<p class="sample-banner" data-mode="sample">개발용 미리보기: 공공 API 대신 예시 데이터로 빌드했어요(DRY_RUN).</p>'
+            '<p class="sample-banner" data-mode="sample">Developer preview: built with sample data instead of the public APIs (DRY_RUN).</p>'
+            if lang == "en"
+            else '<p class="sample-banner" data-mode="sample">개발용 미리보기: 공공 API 대신 예시 데이터로 빌드했어요(DRY_RUN).</p>'
         )
     adsense_head = ""
     if getattr(cfg, "adsense_client_id", "") and os.environ.get("AD_PROVIDER", "adsense").lower() != "adfit":
@@ -551,7 +593,6 @@ def render_page(
         val = os.environ.get(env_name, "").strip()
         if val:
             site_verif += f'<meta name="{meta}" content="{_esc(val)}">'
-    ver = ASSET_VERSION
     page_type = "hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool")
     return f"""<!DOCTYPE html>
 <html lang="{lang}">
@@ -570,7 +611,7 @@ def render_page(
   <meta name="twitter:card" content="summary_large_image">
   {site_verif}
   {HEAD_THEME_JS}
-  <link rel="stylesheet" href="{_esc(asset_prefix)}assets/style.css?v={ver}">
+  <link rel="stylesheet" href="{_esc(asset_prefix)}assets/style.css?v={asset_v("style.css")}">
   {extra_head}
   {adsense_head}
   {ld_scripts}
@@ -583,7 +624,7 @@ def render_page(
 {body}
 </main>
 {footer_html(bp, lang, as_of)}
-<script src="{_esc(asset_prefix)}assets/app.js?v={ver}" defer></script>
+<script src="{_esc(asset_prefix)}assets/app.js?v={asset_v("app.js")}" defer></script>
 {extra_scripts}
 </body>
 </html>
