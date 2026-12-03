@@ -17,6 +17,8 @@ permissions:
 jobs:
   build-and-audit:
     runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.build.outputs.deploy }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,7 +31,17 @@ jobs:
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
-      - name: Fetch 6 public APIs, build 505 pSEO pages & run SEO audit
+      # P-02: last-good live snapshots live in the Actions cache, never in git.
+      - name: Restore last-good data snapshots
+        uses: actions/cache/restore@v4
+        with:
+          path: data/last_good
+          key: pseo-lastgood-v2-${{ github.run_id }}
+          restore-keys: |
+            pseo-lastgood-v2-
+
+      - name: Fetch public data, build pages & run SEO audit
+        id: build
         env:
           DRY_RUN: "false"
           SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩(FinToolLab) - 금융·부동산·세금·웹도구 올인원 허브' }}
@@ -49,7 +61,29 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           ENABLE_X_AUTOPOST: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
-        run: python3 -m pseo_engine run
+        run: |
+          set +e
+          python3 -m pseo_engine run
+          rc=$?
+          set -e
+          if [ "$rc" -eq 2 ]; then
+            echo "::warning title=pseo_deploy_skipped::live data unavailable and no last-good snapshot; deploy skipped"
+            echo "### Deploy skipped: live data unavailable and no last-good snapshot (status=unknown)" >> "$GITHUB_STEP_SUMMARY"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+          test ! -f dist/status.html
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save last-good data snapshots
+        if: always() && hashFiles('data/last_good/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/last_good
+          key: pseo-lastgood-v2-${{ github.run_id }}
 
       - name: Keep-Alive monthly sync heartbeat (prevents GitHub 60-day cron pause)
         if: github.event_name == 'schedule'
@@ -65,12 +99,14 @@ jobs:
           fi
 
       - name: Upload GitHub Pages artifact
+        if: steps.build.outputs.deploy == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy-pages:
     needs: build-and-audit
+    if: needs.build-and-audit.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
