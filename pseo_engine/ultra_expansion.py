@@ -109,6 +109,16 @@ ULTRA_EXPANSION_JS = """
 """
 
 
+
+def sibling_window(links: list[tuple[str, str]], rel: str, n: int = 15) -> list[tuple[str, str]]:
+    """P-10 (L-16 inbound >= 3): the n siblings after ``rel`` in cyclic order, so every page of a long family
+    receives links instead of only the first n."""
+    hrefs = [h for _l, h in links]
+    if rel not in hrefs:
+        return [x for x in links if x[1] != rel][:n]
+    i = hrefs.index(rel)
+    return [links[(i + 1 + k) % len(links)] for k in range(min(n, len(links) - 1))]
+
 def generate_ultra_expansion_pages(
     cfg: SiteConfig,
     dist: Path,
@@ -145,7 +155,7 @@ def generate_ultra_expansion_pages(
             ("ISA 계좌나 연금저축에서 S&P500을 모으면 어떤 혜택이 있나요?", "배당소득세(15.4%) 과세이연 및 비과세/저율과세 혜택이 적용되어 장기 복리 효과가 크게 올라갑니다."),
             ("월 적립식 투자(DCA)의 장점은?", "주가 등락에 관계없이 매월 일정 금액을 매수해 평균 매입 단가를 낮추는 코스트 애버리징 효과를 얻을 수 있습니다."),
         ])
-        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in dca_links[:16] if h != rel)
+        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in sibling_window(dca_links, rel))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#invest-hub">투자·복리 계산기</a> › 월 {esc_fn(fmt_manwon_fn(m))} {y}년</nav>
 <h1>{esc_fn(title)}</h1>
@@ -237,7 +247,7 @@ def generate_ultra_expansion_pages(
             (f"{m}㎡는 정확히 몇 평인가요?", f"1평은 3.305785㎡이므로 {m}㎡ ÷ 3.305785 = 약 {py:.2f}평입니다."),
             ("전용면적과 공급면적(평형) 차이는?", "전용면적은 실제 거주하는 내부 공간이며, 계단·복도 등 주거공용면적을 더한 것이 공급면적(약 1.3배)입니다."),
         ])
-        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in py_links[:16] if h != rel)
+        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in sibling_window(py_links, rel))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#convert-hub">생활·단위 변환기</a> › {m}㎡ 평수</nav>
 <h1>{esc_fn(title)}</h1>
@@ -362,7 +372,7 @@ def generate_ultra_expansion_pages(
             (f"Is a BMI of {bmi:.1f} healthy?", "Standard WHO BMI ranges classify 18.5 to 24.9 as normal weight, though muscle mass should also be considered."),
             ("How many calories for safe weight loss?", "A 300–500 kcal daily deficit below your TDEE supports sustainable fat loss of ~0.5 kg per week."),
         ])
-        related_en = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in bmi_links_en[:12] if h != rel_en)
+        related_en = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in bmi_links_en if h != rel_en)
         body_en = f"""
 <nav class="breadcrumb"><a href="../index.html">Home</a> › <a href="../index.html#convert-hub">Health &amp; Converters</a> › BMI &amp; TDEE</nav>
 <h1>{esc_fn(title_en)}</h1>

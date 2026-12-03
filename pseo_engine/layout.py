@@ -514,6 +514,36 @@ NEXT_CALC: dict[str, list[tuple[str, str]]] = {
 }
 
 
+# P-10 (R-18, L-16): English calculator families. The home lists one entry page per family (each entry page
+# links all of its siblings, so every English index page is <= 2 clicks from the calculator home), and English
+# pages get 3 cross-family '다음에 계산해 볼 것' links in place of the Korean list.
+EN_FAMILIES: list[tuple[str, str, str]] = [
+    ("en/mortgage", "Mortgage payment calculator", "en/mortgage-1000k-15y.html"),
+    ("en/compound", "Compound interest calculator", "en/compound-100k-1000m-15y.html"),
+    ("en-pro/us-auto", "Car loan payment calculator", "en-pro/us-auto-25k-36m.html"),
+    ("en-pro/hourly", "Hourly pay to salary calculator", "en-pro/hourly-100-salary.html"),
+    ("en-pro/saas-ltv", "SaaS LTV to CAC calculator", "en-pro/saas-ltv-19-cac-150.html"),
+    ("convert/margin-cost", "Profit margin calculator", "convert/margin-cost-10-sell-149.html"),
+    ("convert/bmi-en", "BMI and calorie calculator", "convert/bmi-en-158cm-52kg.html"),
+    ("en-tools/", "JSON, Base64 and UTM web tools", "en-tools/json-formatter.html"),
+]
+
+
+def en_next(rel: str, n: int = 3) -> list[tuple[str, str]]:
+    """n entry pages of other English families, starting after the page's own family (spreads inbound links)."""
+    own = next((i for i, (pre, _l, _p) in enumerate(EN_FAMILIES) if rel.startswith(pre)), None)
+    start = 0 if own is None else own + 1
+    picks = []
+    for k in range(len(EN_FAMILIES)):
+        i = (start + k) % len(EN_FAMILIES)
+        if i == own:
+            continue
+        picks.append((EN_FAMILIES[i][1], EN_FAMILIES[i][2]))
+        if len(picks) == n:
+            break
+    return picks
+
+
 def render_page(
     cfg: Any,
     *,
@@ -554,9 +584,8 @@ def render_page(
         wm = re.search(r'<section\b[^>]*data-widget="[^"]+"[^>]*>', body)
         lead_m = _LEAD_RE.search(body)
         notes = notes_html(cat if lang == "ko" else None, as_of, reviewed, 'id="method"' in body)
-        related = [
-            (t, f"{bp}/{p}") for t, p in NEXT_CALC.get(cat["slug"] if cat else "", []) if p != rel
-        ][:3]
+        next_src = en_next(rel) if lang == "en" else NEXT_CALC.get(cat["slug"] if cat else "", [])
+        related = [(t, f"{bp}/{p}") for t, p in next_src if p != rel][:3]
         after_calc = notes + ad_slot_html(bp, related, lang)
         if wm:
             lead = ""

@@ -464,7 +464,7 @@ def generate_extra_pages(
         res = calculate_usd_mortgage(amt, yr, 6.25)
         title = f"${amt:,} {yr}-Year Mortgage Payment Calculator"
         desc = f"Calculate monthly P&I payment on a ${amt:,} {yr}-year fixed mortgage at 6.25%: ${res['monthly_payment_usd']:,}/mo, total interest ${res['total_interest_usd']:,}."
-        related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["en_global"][:16] if hr != rel_path)
+        related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["en_global"][:20] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
             (f"What is the monthly payment on a ${amt:,} mortgage for {yr} years?",
              f"At a 6.25% fixed interest rate, principal and interest is ${res['monthly_payment_usd']:,} per month (excluding property taxes and homeowners insurance)."),

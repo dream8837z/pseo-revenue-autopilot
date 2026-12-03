@@ -154,6 +154,42 @@ def _phrase(title: str, limit: int) -> str:
     return best or t
 
 
+def _is_index(text: str, rel: str) -> bool:
+    robots = (_ROBOTS_RE.search(text) or [None, ""])[1]
+    canon = html.unescape((_CANON_RE.search(text) or [None, ""])[1])
+    return "noindex" not in robots and canon.endswith("/" + rel)
+
+
+def _english_entry(dist: Path, prefix: str, preferred: str) -> str | None:
+    """The family's preferred entry page when it is an index page, else the first English index page of it."""
+    cands = [preferred] + sorted(
+        p.relative_to(dist).as_posix() for p in dist.rglob("*.html") if p.relative_to(dist).as_posix().startswith(prefix)
+    )
+    for rel in cands:
+        f = dist / rel
+        if f.exists():
+            text = f.read_text(encoding="utf-8")
+            if '<html lang="en"' in text and _is_index(text, rel):
+                return rel
+    return None
+
+
+def _english_section(bp: str, dist: Path) -> str:
+    """P-10 / L-16: one link per English family (layout.EN_FAMILIES) whose entry page exists."""
+    items = ""
+    for pre, label, path in layout.EN_FAMILIES:
+        entry = _english_entry(dist, pre, path)
+        if entry:
+            items += f'<li><a href="{esc(bp)}/{esc(entry)}">{esc(label)}</a></li>'
+
+    if not items:
+        return ""
+    return (
+        '<section class="cat-section" aria-labelledby="h-en"><h2 id="h-en">영문 계산기</h2>'
+        f'<ul class="tool-list" lang="en">{items}</ul></section>'
+    )
+
+
 def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False) -> str:
     bp = layout.base_path(cfg.site_url)
     cards = []
@@ -182,6 +218,7 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         + _search_box(bp, f"{bp}/search-index.json", "home-q")
         + '<div class="card-grid card-grid--compact card-list home-cats">' + "".join(cards) + "</div>"
         + "".join(sections)
+        + _english_section(bp, dist)
     )
     ld = [
         {"@context": "https://schema.org", "@type": "CollectionPage", "name": "카테고리별 계산기", "url": f"{cfg.site_url}/"},
