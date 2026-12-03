@@ -13,6 +13,7 @@ from pseo_engine.aff_policy import FinCpa
 from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
+from pseo_engine.rates import site_year
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
 from pseo_engine.fetchers import FinancialProduct, SubsidyProgram
 from pseo_engine.mega_expansion import MEGA_EXPANSION_JS, generate_mega_expansion_pages
@@ -725,7 +726,7 @@ def generate_site(
             rel_path = f"deposit/{slug}"
             url = f"{cfg.site_url}/{rel_path}"
             res = calculate_deposit(amt, term, best_deposit_rate, "general")
-            title = f"정기예금 {_fmt_manwon(amt)} {term}개월 세후 이자 계산기 & 2026 은행별 금리 비교"
+            title = f"정기예금 {_fmt_manwon(amt)} {term}개월 세후 이자 계산기 & {site_year()} 은행별 금리 비교"
             desc = (
                 f"정기예금 {_fmt_manwon(amt)}을 연 {best_deposit_rate:.2f}%로 {term}개월 예치 시 "
                 f"세후 이자 {_fmt_krw(res.net_interest_krw)}, 만기 수령액 {_fmt_krw(res.maturity_amount_krw)}. "
@@ -780,7 +781,7 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 시중은행·인터넷은행 정기예금 금리 비교표</h2>
+  <h2>{site_year()} 시중은행·인터넷은행 정기예금 금리 비교표</h2>
   {_build_product_table(deposits, "기본 금리")}
 </section>
 
@@ -837,7 +838,7 @@ def generate_site(
             rel_path = f"saving/{slug}"
             url = f"{cfg.site_url}/{rel_path}"
             res = calculate_saving(mon, term, best_saving_rate, "general")
-            title = f"적금 월 {_fmt_manwon(mon)} {term}개월 만기 수령액 계산기 & 2026 고금리 적금 비교"
+            title = f"적금 월 {_fmt_manwon(mon)} {term}개월 만기 수령액 계산기 & {site_year()} 고금리 적금 비교"
             desc = (
                 f"매월 {_fmt_manwon(mon)}씩 {term}개월 적금 납입 시(연 {best_saving_rate:.2f}%) "
                 f"원금 {_fmt_krw(res.total_principal_krw)}, 세후 이자 {_fmt_krw(res.net_interest_krw)}, "
@@ -890,7 +891,7 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 은행별 고금리 적금 비교표</h2>
+  <h2>{site_year()} 은행별 고금리 적금 비교표</h2>
   {_build_product_table(savings, "기본 금리")}
 </section>
 
@@ -951,7 +952,7 @@ def generate_site(
         rel_path = f"loan/{slug}"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_loan(amt, months, rate, default_repay)
-        title = f"{label} {_fmt_manwon(amt)} {yrs}년 월 상환액·이자 계산기 & 2026 최저금리 비교"
+        title = f"{label} {_fmt_manwon(amt)} {yrs}년 월 상환액·이자 계산기 & {site_year()} 최저금리 비교"
         desc = (
             f"{label} {_fmt_manwon(amt)}을 연 {rate:.2f}%로 {yrs}년 이용 시 "
             f"첫 달 납입액 {_fmt_krw(res.first_month_payment_krw)}, 총 대출이자 {_fmt_krw(res.total_interest_krw)}. "
@@ -1006,7 +1007,7 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 은행별 {_esc(label)} 금리 비교표</h2>
+  <h2>{site_year()} 은행별 {_esc(label)} 금리 비교표</h2>
   {_build_product_table(prods, "최저 금리")}
 </section>
 
@@ -1068,9 +1069,9 @@ def generate_site(
             ]
             if not matched:
                 matched = [s for s in subsidies if s.region in {r_kr, "전국"}][:3]
-            title = f"2026 {r_kr} {g_kr} 정부지원금·보조금24 자격 자가진단 & 신청 방법 총정리"
+            title = f"{site_year()} {r_kr} {g_kr} 정부지원금·보조금24 자격 자가진단 & 신청 방법 총정리"
             desc = (
-                f"{r_kr} 거주 {g_kr} 대상이 신청할 수 있는 2026년 정부·지자체 보조금 {len(matched)}종 "
+                f"{r_kr} 거주 {g_kr} 대상이 신청할 수 있는 {site_year()}년 정부·지자체 보조금 {len(matched)}종 "
                 f"자격 요건, 지원 금액, 온라인 신청 링크를 한눈에 확인하세요."
             )
             cards_html = "".join(
@@ -1320,12 +1321,12 @@ def generate_site(
 </section>
 
 <section class="card" id="subsidy-hub">
-  <h2>2026 지역·대상별 보조금24 자격 자가진단기</h2>
+  <h2>{site_year()} 지역·대상별 보조금24 자격 자가진단기</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in subsidy_links)}</div>
 </section>
 
 <section class="card" id="salary-hub">
-  <h2>2026 연봉 실수령액 계산기 (4대보험·세금)</h2>
+  <h2>{site_year()} 연봉 실수령액 계산기 (4대보험·세금)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["salary"])}</div>
 </section>
 
@@ -1360,27 +1361,27 @@ def generate_site(
 </section>
 
 <section class="card" id="apt-hub">
-  <h2>2026 지역별 아파트 매매 실거래가 실시간 조회 (국토교통부 API)</h2>
+  <h2>{site_year()} 지역별 아파트 매매 실거래가 실시간 조회 (국토교통부 API)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["apt"])}</div>
 </section>
 
 <section class="card" id="cheongyak-hub">
-  <h2>2026 전국 청약홈 분양 일정 &amp; 84점 청약가점 계산기 (한국부동산원 API)</h2>
+  <h2>{site_year()} 전국 청약홈 분양 일정 &amp; 84점 청약가점 계산기 (한국부동산원 API)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["cheongyak"])}</div>
 </section>
 
 <section class="card" id="startup-hub">
-  <h2>2026 K-Startup 정부 창업·소상공인 지원사업 실시간 공고 (창업진흥원 API)</h2>
+  <h2>{site_year()} K-Startup 정부 창업·소상공인 지원사업 실시간 공고 (창업진흥원 API)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["startup"])}</div>
 </section>
 
 <section class="card" id="medical-hub">
-  <h2>2026 비급여 진료비 안내 &amp; 4세대 실손보험 환급액 계산기 (심평원 API)</h2>
+  <h2>{site_year()} 비급여 진료비 안내 &amp; 4세대 실손보험 환급액 계산기 (심평원 API)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["medical"])}</div>
 </section>
 
 <section class="card" id="tax-hub">
-  <h2>2026 증여세 · 프리랜서 3.3% 종소세 · 양도소득세 계산기 (40종)</h2>
+  <h2>{site_year()} 증여세 · 프리랜서 3.3% 종소세 · 양도소득세 계산기 (40종)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in mega_hubs["tax"])}</div>
 </section>
 
@@ -1419,7 +1420,7 @@ def generate_site(
     (dist / "index.html").write_text(
         _base_layout(
             cfg,
-            title=f"{cfg.site_name} | 예적금·대출 이자 계산기 & 2026 보조금24",
+            title=f"{cfg.site_name} | 예적금·대출 이자 계산기 & {site_year()} 보조금24",
             description=cfg.site_description,
             canonical_url=index_url,
             body_html=index_body,

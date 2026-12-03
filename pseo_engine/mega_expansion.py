@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from pseo_engine.config import SiteConfig
+from pseo_engine.rates import site_year
 
 
 MEGA_EXPANSION_JS = """
@@ -229,7 +230,7 @@ def generate_mega_expansion_pages(
         for amt in gift_amounts:
             rel = f"tax/gift-{tslug}-{amt // 100_000_000}eok.html"
             url = f"{cfg.site_url}/{rel}"
-            title = f"2026 {tname} {fmt_manwon_fn(amt)} 증여세 계산기 (10년 공제한도·신고세액공제 3%)"
+            title = f"{site_year()} {tname} {fmt_manwon_fn(amt)} 증여세 계산기 (10년 공제한도·신고세액공제 3%)"
             desc = f"{tname}에게 {fmt_manwon_fn(amt)} 증여 시 공제한도 {fmt_manwon_fn(ded)} 적용 후 과세표준과 예상 증여세를 즉시 계산합니다."
             faq_html, faq_ld = faq_section_fn([
                 (f"{tname} 증여재산 공제 한도는 얼마인가요?", f"10년 합산 기준 {fmt_manwon_fn(ded)}까지 비과세 공제가 적용됩니다."),
@@ -271,7 +272,7 @@ def generate_mega_expansion_pages(
     for rev in fl_revs:
         rel = f"tax/freelance-{rev // 10_000}man.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"2026 프리랜서 연수입 {fmt_manwon_fn(rev)} 3.3% 종합소득세 환급·납부 계산기"
+        title = f"{site_year()} 프리랜서 연수입 {fmt_manwon_fn(rev)} 3.3% 종합소득세 환급·납부 계산기"
         desc = f"3.3% 원천징수 프리랜서 연수입 {fmt_manwon_fn(rev)}의 5월 종합소득세 예상 환급금 또는 추가 납부액을 경비율별로 즉시 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             ("프리랜서 3.3% 환급은 언제 신청하나요?", "매년 5월 1일~5월 31일 종합소득세 정기신고 기간에 홈택스에서 직접 신고하거나 세무 대행으로 환급받을 수 있습니다."),
@@ -314,7 +315,7 @@ def generate_mega_expansion_pages(
     for g, y in cg_specs:
         rel = f"tax/capgains-{g // 10_000}man-{y}y.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"2026 부동산 양도차익 {fmt_manwon_fn(g)} {y}년 보유 양도소득세 계산기"
+        title = f"{site_year()} 부동산 양도차익 {fmt_manwon_fn(g)} {y}년 보유 양도소득세 계산기"
         desc = f"부동산 양도차익 {fmt_manwon_fn(g)}, 보유기간 {y}년 기준 장기보유특별공제와 기본공제 250만 원 적용 예상 양도소득세 계산기."
         faq_html, faq_ld = faq_section_fn([
             ("1세대 1주택 비과세 기준은 얼마인가요?", "실거래가 12억 원 이하 1세대 1주택을 2년 이상 보유(조정지역 취득 시 거주 포함)하면 양도소득세가 비과세됩니다."),
@@ -358,7 +359,7 @@ def generate_mega_expansion_pages(
     for m, y in pen_specs:
         rel = f"life/pension-{m // 10_000}man-{y}y.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"2026 월소득 {fmt_manwon_fn(m)} {y}년 납부 국민연금 예상 수령액 계산기"
+        title = f"{site_year()} 월소득 {fmt_manwon_fn(m)} {y}년 납부 국민연금 예상 수령액 계산기"
         desc = f"평균 월소득 {fmt_manwon_fn(m)}으로 {y}년간 국민연금 가입 시 만 65세 이후 예상 월 수령액을 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             ("국민연금 최소 가입기간은 몇 년인가요?", "최소 10년(120개월) 이상 납부해야 노령연금을 평생 수령할 수 있습니다."),
@@ -398,7 +399,7 @@ def generate_mega_expansion_pages(
     for u, lim, cname in cus_specs:
         rel = f"life/customs-{lim}-{u}usd.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"2026 {cname} 해외직구 ${u} 관세·부가세 계산기 (면세 한도 ${lim})"
+        title = f"{site_year()} {cname} 해외직구 ${u} 관세·부가세 계산기 (면세 한도 ${lim})"
         desc = f"{cname} 해외직구 ${u} 구매 시 면세 한도(${lim}) 초과 여부와 관세·부가세·총 결제액을 즉시 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             (f"{cname} 해외직구 면세 한도는 얼마인가요?", f"자가사용 목적 목록통관 기준 미화 ${lim} 이하까지 관·부가세가 면제됩니다."),
@@ -441,7 +442,7 @@ def generate_mega_expansion_pages(
     for d, r in jw_specs:
         rel = f"life/jw-{d // 10_000}man-{str(r).replace('.', '')}.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"2026 보증금 {fmt_manwon_fn(d)} 전환율 {r}% 전월세 전환 계산기"
+        title = f"{site_year()} 보증금 {fmt_manwon_fn(d)} 전환율 {r}% 전월세 전환 계산기"
         desc = f"전세 보증금 {fmt_manwon_fn(d)}을 전환율 연 {r}%로 월세 전환 시 적정 월세 금액을 즉시 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             ("법정 전월세 전환율 상한은 어떻게 계산하나요?", "한국은행 기준금리 + 2.0%p를 초과할 수 없도록 주택임대차보호법으로 규정되어 있습니다."),
@@ -485,7 +486,7 @@ def generate_mega_expansion_pages(
     for p, m in auto_us:
         rel = f"en-pro/us-auto-{p // 1000}k-{m}m.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"${p:,} Car Loan Payment Calculator ({m} Months, 2026 APR)"
+        title = f"${p:,} Car Loan Payment Calculator ({m} Months, {site_year()} APR)"
         desc = f"Estimate your monthly auto loan payment and total interest on a ${p:,} car financed for {m} months at 6.5% APR."
         faq_html, faq_ld = faq_section_fn([
             (f"What is a good down payment on a ${p:,} car?", "Putting 20% down reduces your loan balance, lowers monthly payments, and helps avoid being upside-down on the loan."),

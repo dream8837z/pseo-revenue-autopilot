@@ -7,6 +7,8 @@ from typing import Any, Callable
 
 from pseo_engine.aff_policy import AUTO_RENT, MONEY_CARD
 from pseo_engine.config import SiteConfig
+from pseo_engine.rates import load_rates, site_year
+from pseo_engine.year_end import rates_table_html, salary_rate_data_attrs, year_end_refund_page
 from pseo_engine.extra_calculators import (
     calculate_kr_auto_finance,
     calculate_kr_realestate_cost,
@@ -30,10 +32,11 @@ EXTRA_WIDGET_JS = """
       var nt = Math.max(0, Number(ntEl.value || 0));
       var gross = annual / 12;
       var taxable = Math.max(0, gross - nt);
-      var np = Math.min(taxable, 6170000) * 0.045;
-      var hi = taxable * 0.03545;
-      var ltc = hi * 0.1295;
-      var ei = taxable * 0.009;
+      var R = root.dataset;
+      var np = Math.min(taxable, Number(R.npCap)) * Number(R.npRate);
+      var hi = taxable * Number(R.hiRate);
+      var ltc = hi * Number(R.ltcRate);
+      var ei = taxable * Number(R.eiRate);
       var at = taxable * 12;
       var estAnnual = at <= 15000000 ? at * 0.015 :
         at <= 45000000 ? 225000 + (at - 15000000) * 0.06 :
@@ -41,13 +44,59 @@ EXTRA_WIDGET_JS = """
         at <= 150000000 ? 8260000 + (at - 88000000) * 0.24 :
         23140000 + (at - 150000000) * 0.33;
       var inc = estAnnual / 12;
-      var loc = inc * 0.1;
+      var loc = inc * Number(R.localRate);
       var ded = np + hi + ltc + ei + inc + loc;
       root.querySelector('[data-out="gross"]').textContent = fmtKrw(gross);
       root.querySelector('[data-out="ded"]').textContent = fmtKrw(ded);
       root.querySelector('[data-out="net"]').textContent = fmtKrw(Math.max(0, gross - ded));
     }
     [sEl, ntEl].forEach(function (e) { e.addEventListener('input', update); });
+    update();
+  });
+
+  document.querySelectorAll('[data-widget="year-end-refund"]').forEach(function (root) {
+    var R = JSON.parse(root.getAttribute('data-rates'));
+    var sEl = root.querySelector('[name="total_salary"]');
+    var pEl = root.querySelector('[name="prepaid_tax"]');
+    var dEl = root.querySelector('[name="dependents"]');
+    var aEl = root.querySelector('[name="pension_account"]');
+    function eid(t) {
+      var d = t <= 5e6 ? t * 0.7 : t <= 15e6 ? 3.5e6 + (t - 5e6) * 0.4 : t <= 45e6 ? 7.5e6 + (t - 15e6) * 0.15 :
+        t <= 1e8 ? 1.2e7 + (t - 45e6) * 0.05 : 1.475e7 + (t - 1e8) * 0.02;
+      return Math.min(d, 2e7);
+    }
+    function ptax(b) {
+      for (var i = 0; i < R.brackets.length; i++) {
+        var u = R.brackets[i][0];
+        if (u === null || b <= u) { return Math.max(0, Math.round(b * R.brackets[i][1] - R.brackets[i][2])); }
+      }
+      return 0;
+    }
+    function update() {
+      function num(el) { return Number(String(el.value).replace(/[^0-9]/g, '')) || 0; }
+      var t = num(sEl);
+      var pre = num(pEl);
+      var dep = Math.max(1, num(dEl) || 1);
+      var pa = num(aEl);
+      var out = root.querySelector('[data-out="refund"]');
+      var det = root.querySelector('[data-out="determined"]');
+      if (!t || !pEl.value) { out.textContent = '-'; det.textContent = '-'; return; }
+      var m = t / 12;
+      var social = 12 * (Math.min(m, R.npCap) * R.npRate + m * R.hiRate * (1 + R.ltcRate) + m * R.eiRate);
+      var base = Math.max(0, Math.floor(t - eid(t) - dep * R.basic - social));
+      var calc = ptax(base);
+      var credit = calc <= 1300000 ? calc * 0.55 : 715000 + (calc - 1300000) * 0.3;
+      var lim = t <= 33e6 ? 740000 : t <= 7e7 ? Math.max(660000, 740000 - (t - 33e6) * 0.008) : Math.max(500000, 660000 - (t - 7e7) * 0.5);
+      credit = Math.floor(Math.min(credit, lim));
+      var pc = Math.floor(Math.min(pa, R.pensionLimit) * (t <= 55e6 ? 0.15 : 0.12));
+      var determined = Math.max(0, calc - credit - pc - R.standard);
+      var detTotal = Math.round(determined * (1 + R.local));
+      var preTotal = Math.round(pre * (1 + R.local));
+      var diff = preTotal - detTotal;
+      det.textContent = fmtKrw(detTotal);
+      out.textContent = diff >= 0 ? '환급 예상 ' + fmtKrw(diff) : '추가 납부 예상 ' + fmtKrw(-diff);
+    }
+    [sEl, pEl, dEl, aEl].forEach(function (e) { e.addEventListener('input', update); });
     update();
   });
 
@@ -172,7 +221,11 @@ def generate_extra_pages(
         "en_global": [],
     }
 
-    # 1. 2026 연봉 실수령액 계산기 (26페이지)
+    # 1. 연봉 실수령액 계산기 (26페이지) — 연도·요율은 data/rates_{year}.json(R-19)
+    year = site_year()
+    rates = load_rates(year)
+    salary_rate_attrs = salary_rate_data_attrs(rates)
+    rates_table = rates_table_html(rates, esc_fn)
     sal_dir = dist / "salary"
     sal_dir.mkdir(parents=True, exist_ok=True)
     salaries = [
@@ -189,9 +242,9 @@ def generate_extra_pages(
         rel_path = f"salary/salary-{sal // 10_000}man.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_salary(sal)
-        title = f"2026 연봉 {fmt_manwon_fn(sal)} 실수령액 계산기 (4대보험·세금 공제표)"
+        title = f"{year} 연봉 {fmt_manwon_fn(sal)} 실수령액 계산기 (4대보험·세금 공제표)"
         desc = (
-            f"연봉 {fmt_manwon_fn(sal)}의 2026년 예상 월 실수령액은 {fmt_krw_fn(res.monthly_net_krw)} "
+            f"연봉 {fmt_manwon_fn(sal)}의 {year}년 예상 월 실수령액은 {fmt_krw_fn(res.monthly_net_krw)} "
             f"(세전 {fmt_krw_fn(res.monthly_gross_krw)}, 공제 {fmt_krw_fn(res.total_deduction_krw)}). "
             f"국민연금·건강보험·소득세 실시간 계산."
         )
@@ -209,9 +262,9 @@ def generate_extra_pages(
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#salary-hub">연봉 실수령액</a> › 연봉 {esc_fn(fmt_manwon_fn(sal))}</nav>
 <h1>{esc_fn(title)}</h1>
-<p class="lead">2026년 4대보험 요율과 근로소득세 기준을 반영한 연봉 {esc_fn(fmt_manwon_fn(sal))} 실시간 월 실수령액 계산기입니다.</p>
+<p class="lead">{year}년 4대보험 요율과 근로소득세 기준을 반영한 연봉 {esc_fn(fmt_manwon_fn(sal))} 실시간 월 실수령액 계산기입니다.</p>
 {adsense_slot_fn(cfg, "salary-top")}
-<section class="card" data-widget="salary-calc">
+<section class="card" data-widget="salary-calc" {salary_rate_attrs}>
   <h2>실시간 연봉 실수령액 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>세전 연봉 (원)</label><input type="number" name="salary" value="{sal}" step="1000000"></div>
@@ -223,6 +276,8 @@ def generate_extra_pages(
     <div class="metric-box highlight"><div class="metric-label">예상 월 실수령액</div><div class="metric-value" data-out="net">{fmt_krw_fn(res.monthly_net_krw)}</div></div>
   </div>
 </section>
+{rates_table}
+<section class="card"><h2>다음에 계산해 볼 것</h2><div class="link-grid"><a class="link-pill" href="../salary/year-end-refund.html">{year}년 연말정산 환급 예상 계산기</a></div></section>
 {affiliate_box_fn("salary-tax", "salary", fin_cpa=MONEY_CARD)}
 {adsense_slot_fn(cfg, "salary-mid")}
 {faq_html}
@@ -236,6 +291,19 @@ def generate_extra_pages(
         )
         pages.append(page_cls(rel_path, url, title, desc, "salary"))
 
+    # 1-b. 연말정산 환급 예상 계산기 (P-23)
+    ye_rel = "salary/year-end-refund.html"
+    ye_url = f"{cfg.site_url}/{ye_rel}"
+    ye_title, ye_desc, ye_body = year_end_refund_page(rates, esc_fn)
+    (dist / ye_rel).write_text(
+        base_layout_fn(cfg, title=ye_title, description=ye_desc, canonical_url=ye_url, body_html=ye_body,
+                       json_ld_objects=[{"@context": "https://schema.org", "@type": "WebApplication", "name": ye_title, "url": ye_url, "applicationCategory": "FinanceApplication"}],
+                       asset_prefix="../", is_sample_data=is_sample_data),
+        encoding="utf-8",
+    )
+    pages.append(page_cls(ye_rel, ye_url, ye_title, ye_desc, "salary"))
+    hub_links["salary"].insert(0, (f"{year} 연말정산 환급 예상", ye_rel))
+
     # 2. 퇴직금 & 실업급여 계산기 (20페이지)
     sev_dir = dist / "severance"
     sev_dir.mkdir(parents=True, exist_ok=True)
@@ -246,7 +314,7 @@ def generate_extra_pages(
         rel_path = f"severance/sev-{m // 10_000}man-{y}y.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_severance(m, y)
-        title = f"월급 {fmt_manwon_fn(m)} {y}년 근속 퇴직금·실업급여 계산기 (2026 기준)"
+        title = f"월급 {fmt_manwon_fn(m)} {y}년 근속 퇴직금·실업급여 계산기 ({site_year()} 기준)"
         desc = f"월급 {fmt_manwon_fn(m)}으로 {y}년 근속 시 예상 법정 퇴직금 {fmt_krw_fn(res['severance_gross_krw'])}, 실업급여 총 {fmt_krw_fn(res['total_unemployment_krw'])} ({res['unemployment_days']}일)."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in hub_links["severance"] if h != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -291,7 +359,7 @@ def generate_extra_pages(
         rel_path = f"realestate/re-{p // 100_000_000}eok-{h}h.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_realestate_cost(p, h)
-        title = f"아파트 {fmt_manwon_fn(p)} {h}주택 취득세·중개보수(복비) 계산기 (2026)"
+        title = f"아파트 {fmt_manwon_fn(p)} {h}주택 취득세·중개보수(복비) 계산기 ({site_year()})"
         desc = f"{fmt_manwon_fn(p)} 주택 매매({h}주택) 시 취득세+지방교육세 {fmt_krw_fn(int(res['total_tax_krw']))}, 복비 상한 {fmt_krw_fn(int(res['brokerage_fee_krw']))}, 총 부대비용 {fmt_krw_fn(int(res['total_closing_cost_krw']))}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["realestate"] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -343,7 +411,7 @@ def generate_extra_pages(
         rel_path = f"auto/auto-{p // 10_000}man-{m}m.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_auto_finance(p, m)
-        title = f"자동차 {fmt_manwon_fn(p)} {m}개월 할부 월납입금·취등록세 계산기 (2026)"
+        title = f"자동차 {fmt_manwon_fn(p)} {m}개월 할부 월납입금·취등록세 계산기 ({site_year()})"
         desc = f"{fmt_manwon_fn(p)} 신차 구매 시(선수금 20%, 연 5.5%, {m}개월) 취등록세 약 {fmt_krw_fn(res['acq_tax_krw'])}, 월 할부금 {fmt_krw_fn(res['monthly_payment_krw'])}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["auto"] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -391,7 +459,7 @@ def generate_extra_pages(
         rel_path = f"en/mortgage-{amt // 1000}k-{yr}y.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_usd_mortgage(amt, yr, 6.25)
-        title = f"${amt:,} Mortgage Payment Calculator ({yr}-Year Fixed, 2026 Rates)"
+        title = f"${amt:,} Mortgage Payment Calculator ({yr}-Year Fixed, {site_year()} Rates)"
         desc = f"Calculate monthly P&I payment on a ${amt:,} {yr}-year fixed mortgage at 6.25%: ${res['monthly_payment_usd']:,}/mo, total interest ${res['total_interest_usd']:,}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["en_global"][:16] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([

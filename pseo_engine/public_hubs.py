@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from pseo_engine.config import SiteConfig
+from pseo_engine.rates import site_year
 
 
 @dataclass
@@ -400,7 +401,7 @@ def generate_public_hub_pages(
             f"<td>{esc_fn(t.deal_date)}</td></tr>"
             for t in trades[:12]
         )
-        title = f"2026 {rname} 아파트 매매 실거래가 조회 & 평당가·주담대 계산기"
+        title = f"{site_year()} {rname} 아파트 매매 실거래가 조회 & 평당가·주담대 계산기"
         desc = (
             f"국토교통부 실거래가 공개 데이터 기준 {rname} 최근 아파트 매매 거래 {len(trades)}건과 평당가·주택담보대출 월 상환액을 계산해요."
             if trades
@@ -475,7 +476,7 @@ def generate_public_hub_pages(
             f"<td><a href='{esc_fn(c.detail_url)}' rel='noopener noreferrer' target='_blank'>공고 보기 ↗</a></td></tr>"
             for c in filtered[:15]
         )
-        title = f"2026 {rname} 아파트 청약홈 분양 일정 & 84점 청약가점 계산기"
+        title = f"{site_year()} {rname} 아파트 청약홈 분양 일정 & 84점 청약가점 계산기"
         desc = (
             f"청약홈 공고 기준 {rname} 아파트 분양 공고 {len(filtered)}건의 접수 일정과 84점 만점 청약가점을 계산해요."
             if filtered
@@ -538,7 +539,7 @@ def generate_public_hub_pages(
         ("rnd", "기술개발(R&D)"), ("global", "글로벌·판로"), ("edu", "멘토링·교육"),
     ]
     for cslug, cname in st_cats:
-        hub_links["startup"].append((f"2026 {cname} 창업지원", f"startup/{cslug}.html"))
+        hub_links["startup"].append((f"{site_year()} {cname} 창업지원", f"startup/{cslug}.html"))
 
     for cslug, cname in st_cats:
         rel = f"startup/{cslug}.html"
@@ -556,7 +557,7 @@ def generate_public_hub_pages(
             f"<td><a href='{esc_fn(s.detail_url)}' rel='noopener noreferrer' target='_blank'>상세 ↗</a></td></tr>"
             for s in filtered[:20]
         )
-        title = f"2026 K-Startup {cname} 정부 창업지원사업 실시간 공고 모음"
+        title = f"{site_year()} K-Startup {cname} 정부 창업지원사업 실시간 공고 모음"
         desc = (
             f"K-Startup 공고 기준 {cname} 분야 정부 창업 지원사업 공고 {len(filtered)}건을 키워드로 찾아봐요."
             if filtered
@@ -618,7 +619,7 @@ def generate_public_hub_pages(
             f"<td><strong>{esc_fn(m.name)}</strong></td><td>{esc_fn(m.description)}</td></tr>"
             for m in filtered[:15]
         )
-        title = f"2026 {mname} 비급여 진료비 기준 & 4세대 실손보험 자기부담금 계산기"
+        title = f"{site_year()} {mname} 비급여 진료비 기준 & 4세대 실손보험 자기부담금 계산기"
         desc = f"건강보험심사평가원 공식 비급여 진료비 코드 정보 기반 {mname} 안내 및 4세대 실손의료보험 급여(20%)·비급여(30%) 환급액 실시간 계산기."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in hub_links["medical"] if h != rel)
         faq_html, faq_ld = faq_section_fn([

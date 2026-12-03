@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
+
+from pseo_engine.rates import load_rates
 
 
 @dataclass(frozen=True)
@@ -19,21 +22,24 @@ class SalaryResult:
     monthly_net_krw: int
 
 
-def calculate_kr_salary(annual_salary_krw: int, non_taxable_monthly_krw: int = 200_000) -> SalaryResult:
-    """Calculate Korean monthly take-home pay (2026 4대보험 + 근로소득세 간이 근사)."""
+def calculate_kr_salary(
+    annual_salary_krw: int,
+    non_taxable_monthly_krw: int = 200_000,
+    *,
+    year: int | None = None,
+) -> SalaryResult:
+    """Korean monthly take-home pay. 4대보험 요율은 data/rates_{year}.json(R-19)에서 읽는다."""
     if annual_salary_krw <= 0:
         raise ValueError("annual_salary_krw must be > 0")
+    r = load_rates(year)["rates"]
     monthly_gross = int(round(annual_salary_krw / 12))
     taxable_monthly = max(0, monthly_gross - non_taxable_monthly_krw)
 
-    # 국민연금 4.5% (기준소득월액 상한 6,170,000원 기준)
-    pension_base = min(taxable_monthly, 6_170_000)
-    national_pension = int(round(pension_base * 0.045))
-    # 건강보험 3.545% + 장기요양보험(건강보험료의 12.95%)
-    health_ins = int(round(taxable_monthly * 0.03545))
-    long_term_care = int(round(health_ins * 0.1295))
-    # 고용보험 0.9%
-    employment_ins = int(round(taxable_monthly * 0.009))
+    pension_base = min(taxable_monthly, r["national_pension_base_cap_krw"]["value"])
+    national_pension = int(round(pension_base * r["national_pension_employee"]["value"]))
+    health_ins = int(round(taxable_monthly * r["health_insurance_employee"]["value"]))
+    long_term_care = int(round(health_ins * r["long_term_care_of_health"]["value"]))
+    employment_ins = int(round(taxable_monthly * r["employment_insurance_employee"]["value"]))
 
     # 근로소득세 간이 근사 (연봉 구간 누진 적용)
     annual_taxable = taxable_monthly * 12
@@ -50,7 +56,7 @@ def calculate_kr_salary(annual_salary_krw: int, non_taxable_monthly_krw: int = 2
         est_annual_tax = 23_140_000 + (annual_taxable - 150_000_000) * 0.33
 
     income_tax = int(round(est_annual_tax / 12))
-    local_tax = int(round(income_tax * 0.10))
+    local_tax = int(round(income_tax * r["local_income_tax_of_income_tax"]["value"]))
     total_ded = national_pension + health_ins + long_term_care + employment_ins + income_tax + local_tax
     monthly_net = max(0, monthly_gross - total_ded)
     return SalaryResult(
@@ -190,3 +196,92 @@ def calculate_usd_compound(
         "total_contributions_usd": total_contrib,
         "total_growth_usd": max(0, total_val - total_contrib),
     }
+
+
+def _earned_income_deduction(total_salary: int) -> int:
+    """근로소득공제(소득세법 제47조), 한도 2,000만 원."""
+    t = total_salary
+    if t <= 5_000_000:
+        d = t * 0.7
+    elif t <= 15_000_000:
+        d = 3_500_000 + (t - 5_000_000) * 0.4
+    elif t <= 45_000_000:
+        d = 7_500_000 + (t - 15_000_000) * 0.15
+    elif t <= 100_000_000:
+        d = 12_000_000 + (t - 45_000_000) * 0.05
+    else:
+        d = 14_750_000 + (t - 100_000_000) * 0.02
+    return int(min(d, 20_000_000))
+
+
+def _progressive_tax(base: int, brackets: list[list[Any]]) -> int:
+    for upper, rate_, progressive in brackets:
+        if upper is None or base <= upper:
+            return max(0, int(round(base * rate_ - progressive)))
+    return 0
+
+
+def _earned_income_tax_credit(calculated_tax: int, total_salary: int) -> int:
+    """근로소득세액공제(소득세법 제59조) 근사."""
+    if calculated_tax <= 1_300_000:
+        credit = calculated_tax * 0.55
+    else:
+        credit = 715_000 + (calculated_tax - 1_300_000) * 0.30
+    if total_salary <= 33_000_000:
+        limit = 740_000
+    elif total_salary <= 70_000_000:
+        limit = max(660_000, 740_000 - (total_salary - 33_000_000) * 0.008)
+    else:
+        limit = max(500_000, 660_000 - (total_salary - 70_000_000) * 0.5)
+    return int(min(credit, limit))
+
+
+@dataclass(frozen=True)
+class YearEndRefundResult:
+    total_salary_krw: int
+    taxable_base_krw: int
+    calculated_tax_krw: int
+    determined_tax_krw: int  # 결정세액(지방소득세 포함)
+    prepaid_tax_krw: int  # 기납부세액(지방소득세 포함)
+    refund_krw: int  # 양수 = 환급 예상, 음수 = 추가 납부 예상
+
+
+def calculate_year_end_refund(
+    total_salary_krw: int,
+    prepaid_income_tax_krw: int,
+    *,
+    dependents: int = 1,
+    pension_account_krw: int = 0,
+    year: int | None = None,
+) -> YearEndRefundResult:
+    """연말정산 환급 예상(예시 가정: 신용카드·의료비·교육비·자녀 공제 제외).
+
+    prepaid_income_tax_krw는 1년간 원천징수된 소득세(지방소득세 제외) 합계다.
+    """
+    if total_salary_krw <= 0 or prepaid_income_tax_krw < 0 or dependents < 1:
+        raise ValueError("invalid input")
+    r = load_rates(year)["rates"]
+    monthly = total_salary_krw / 12
+    social = 12 * (
+        min(monthly, r["national_pension_base_cap_krw"]["value"]) * r["national_pension_employee"]["value"]
+        + monthly * r["health_insurance_employee"]["value"] * (1 + r["long_term_care_of_health"]["value"])
+        + monthly * r["employment_insurance_employee"]["value"]
+    )
+    earned_income = total_salary_krw - _earned_income_deduction(total_salary_krw)
+    base = max(0, int(earned_income - dependents * r["basic_deduction_per_person_krw"]["value"] - social))
+    calculated = _progressive_tax(base, r["income_tax_brackets"]["value"])
+    credit = _earned_income_tax_credit(calculated, total_salary_krw)
+    pension_rate = 0.15 if total_salary_krw <= 55_000_000 else 0.12
+    pension_credit = int(min(pension_account_krw, r["pension_account_credit_limit_krw"]["value"]) * pension_rate)
+    determined = max(0, calculated - credit - pension_credit - r["standard_tax_credit_krw"]["value"])
+    local = r["local_income_tax_of_income_tax"]["value"]
+    determined_total = int(round(determined * (1 + local)))
+    prepaid_total = int(round(prepaid_income_tax_krw * (1 + local)))
+    return YearEndRefundResult(
+        total_salary_krw=total_salary_krw,
+        taxable_base_krw=base,
+        calculated_tax_krw=calculated,
+        determined_tax_krw=determined_total,
+        prepaid_tax_krw=prepaid_total,
+        refund_krw=prepaid_total - determined_total,
+    )
