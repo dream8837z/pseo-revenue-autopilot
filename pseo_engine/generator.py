@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from pseo_engine.aff_policy import FinCpa
+from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
@@ -64,23 +66,9 @@ def _adsense_slot(cfg: SiteConfig, slot_label: str) -> str:
     )
 
 
-def _affiliate_box(title: str, subtitle: str, cta_label: str, href: str) -> str:
-    is_coupang = "coupang.com" in href
-    badge = "쿠팡 파트너스 추천 · 제휴 안내" if is_coupang else "제휴 파트너 추천 · 혜택 안내"
-    disclosure = (
-        "※ 이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
-        if is_coupang
-        else "※ 본 영역은 제휴(텐핑 등) 광고 링크를 포함하며, 신청·가입 시 일정액의 수수료를 제공받을 수 있습니다. (공정위 표시광고법 고지)"
-    )
-    return f"""
-<aside class="affiliate-card" data-compliance="economic-disclosure">
-  <div class="affiliate-badge">{badge}</div>
-  <h3>{_esc(title)}</h3>
-  <p>{_esc(subtitle)}</p>
-  <a class="btn-cta" href="{_esc(href)}" rel="nofollow sponsored noopener" target="_blank">{_esc(cta_label)} →</a>
-  <p class="disclosure-note">{disclosure}</p>
-</aside>
-"""
+def _affiliate_box(category: str, placement: str, *, fin_cpa: FinCpa | None = None) -> str:
+    """Affiliate box governed by plan R-11 (see pseo_engine/aff_policy.py)."""
+    return render_aff_box(category, placement, fin_cpa=fin_cpa)
 
 
 def _base_layout(
@@ -113,12 +101,10 @@ def _base_layout(
     )
     updated_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     sample_banner = ""
-    if is_sample_data:
+    if is_sample_data and cfg.dry_run:
         sample_banner = (
             '<div class="sample-banner" data-mode="sample">'
-            "※ 현재 <strong>예시(샘플) 데이터 프리뷰 모드</strong>입니다. "
-            "실제 실시간 공시 반영을 위해 <code>.env</code>에 금융감독원·보조금24 API 키를 입력하고 "
-            "<code>DRY_RUN=false</code>로 빌드하세요."
+            "개발용 미리보기: 공공 API 대신 예시 데이터로 빌드했어요(DRY_RUN). 배포 빌드에는 이 안내가 나오지 않아요."
             "</div>"
         )
     return f"""<!DOCTYPE html>
@@ -413,6 +399,11 @@ tbody tr:hover { background: var(--primary-soft); }
 }
 .btn-cta:hover { background: #059669; transform: translateY(-1px); }
 .disclosure-note { font-size: 0.78rem; color: #cbd5e1 !important; margin-top: 12px !important; margin-bottom: 0 !important; }
+.aff-box { padding: 16px; margin: 24px 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.aff-box .aff-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+.aff-box .aff-disclosure { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.aff-box .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.aff-box .btn-secondary { background: transparent; border: 1px solid var(--muted); color: var(--text); }
 .link-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
@@ -793,12 +784,7 @@ def generate_site(
   {_build_product_table(deposits, "기본 금리")}
 </section>
 
-{_affiliate_box(
-    f"{_fmt_manwon(amt)} 목돈 굴리기 — 특판 예금 & 파킹통장 금리 한눈에 비교",
-    "우대조건 없이 높은 금리를 주는 비대면 특판 예금과 ISA 절세 계좌 혜택을 비교해 보세요.",
-    "최신 고금리 예금·파킹통장 확인하기",
-    cfg.affiliate_deposit_url,
-)}
+{_affiliate_box("savings", "deposit")}
 
 {_adsense_slot(cfg, "deposit-mid")}
 {faq_html}
@@ -908,12 +894,7 @@ def generate_site(
   {_build_product_table(savings, "기본 금리")}
 </section>
 
-{_affiliate_box(
-    "적금 만기 목돈 + 청년·직장인 절세 통장 비교",
-    "일반과세 15.4% 대신 비과세 혜택을 챙길 수 있는 정책 저축·ISA 상품 조건을 확인하세요.",
-    "절세 적금·ISA 혜택 비교하기",
-    cfg.affiliate_deposit_url,
-)}
+{_affiliate_box("savings", "saving")}
 
 {_adsense_slot(cfg, "saving-mid")}
 {faq_html}
@@ -1029,12 +1010,7 @@ def generate_site(
   {_build_product_table(prods, "최저 금리")}
 </section>
 
-{_affiliate_box(
-    f"{label} 갈아타기(대환) — 내 조건 최저금리 1분 조회",
-    "신용점수 영향 없이 1금융권·인터넷은행 대환대출 가능 한도와 우대금리를 한 번에 비교하세요.",
-    "내 최저금리 무료 비교하기",
-    cfg.affiliate_loan_url,
-)}
+{_affiliate_box("loan", "loan")}
 
 {_adsense_slot(cfg, "loan-mid")}
 {faq_html}
@@ -1153,12 +1129,7 @@ def generate_site(
   </div>
 </section>
 
-{_affiliate_box(
-    f"{r_kr} {g_kr} 생활비 절감 — 통신비·렌탈·보험 고정지출 체크",
-    "정부지원금 신청과 함께 매달 나가는 인터넷·가전렌탈·보험 고정비를 점검해 추가 절감 혜택을 확인하세요.",
-    "고정지출 절감 혜택 확인하기",
-    cfg.affiliate_subsidy_url,
-)}
+{_affiliate_box("gov-support", "subsidy")}
 
 {_adsense_slot(cfg, "subsidy-mid")}
 {faq_html}
@@ -1332,12 +1303,6 @@ def generate_site(
 
 {_adsense_slot(cfg, "home-top")}
 
-{_affiliate_box(
-    "오늘의 쿠팡 골드박스 · 로켓배송 생활비 절약 특가 모음",
-    "금융·세금·보조금 계산과 함께 매일 업데이트되는 생필품·가전·디지털 로켓배송 초특가 할인을 확인하세요.",
-    "오늘의 쿠팡 골드박스 초특가 확인하기",
-    cfg.affiliate_subsidy_url,
-)}
 
 <section class="card" id="deposit-hub">
   <h2>정기예금 금액·기간별 세후 이자 계산기</h2>
@@ -1438,6 +1403,8 @@ def generate_site(
   <h2>Global USD Pro Calculators (US Auto Loan, Hourly Salary, SaaS LTV:CAC)</h2>
   <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in mega_hubs["en_pro"])}</div>
 </section>
+
+{_affiliate_box("home", "bottom")}
 """
     index_url = f"{cfg.site_url}/index.html"
     index_ld = [

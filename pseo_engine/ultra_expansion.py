@@ -116,7 +116,7 @@ def generate_ultra_expansion_pages(
     is_sample_data: bool,
     base_layout_fn: Callable[..., str],
     adsense_slot_fn: Callable[[SiteConfig, str], str],
-    affiliate_box_fn: Callable[[str, str, str, str], str],
+    affiliate_box_fn: Callable[..., str],
     faq_section_fn: Callable[[list[tuple[str, str]]], tuple[str, dict[str, Any]]],
     page_cls: type,
     esc_fn: Callable[[Any], str],
@@ -164,7 +164,7 @@ def generate_ultra_expansion_pages(
     <div class="metric-box highlight"><div class="metric-label">최종 예상 자산</div><div class="metric-value" data-out="fv">-</div></div>
   </div>
 </section>
-{affiliate_box_fn("미국주식·ISA·연금저축 수수료 무료 증권사 비교", "장기 적립식 투자 수익률을 좌우하는 거래수수료·환전우대·절세 계좌 혜택을 비교해 보세요.", "절세 증권계좌 혜택 비교", cfg.affiliate_deposit_url)}
+{affiliate_box_fn("savings", "invest")}
 {faq_html}
 <section class="card"><h2>다른 금액·기간 복리 계산기</h2><div class="link-grid">{related}</div></section>
 """

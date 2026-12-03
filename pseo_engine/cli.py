@@ -12,44 +12,94 @@ from pathlib import Path
 
 from datetime import datetime, timezone
 
+from pseo_engine.aff_policy import FALLBACK_LINKS, health_check_links
 from pseo_engine.autopilot_brain import (
     HealthReport,
     check_affiliate_links,
+    load_last_good_snapshot,
     save_last_good_snapshot,
     track_evolution,
     write_health_outputs,
 )
 from pseo_engine.calculators import simulate_pseo_monthly_revenue
 from pseo_engine.config import SiteConfig
-from pseo_engine.fetchers import fetch_financial_products, fetch_subsidy_programs
+from pseo_engine.fetchers import (
+    FinancialProduct,
+    SubsidyProgram,
+    fetch_financial_products,
+    fetch_subsidy_programs,
+)
 from pseo_engine.generator import generate_site
 from pseo_engine.indexer import submit_indexnow
 from pseo_engine.seo_audit import audit_dist
 from pseo_engine.social_poster import compose_daily_briefing, post_to_x
 
 
+EXIT_NO_DATA = 2  # P-02: live API failed and no last-good snapshot -> skip deploy
+
+
+def _gha_warning(msg: str) -> None:
+    print(f"::warning title=pseo_data::{msg}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(f"- WARNING: {msg}\n")
+
+
+def resolve_primary_data(cfg: SiteConfig, products, fin_src: str, subsidies, sub_src: str):
+    """P-02: production builds never publish seed data.
+
+    Returns (products, fin_src, subsidies, sub_src, ok). In DRY_RUN seed data is allowed
+    (developer preview). Otherwise a seed source is replaced by ``data/last_good/<name>.json``;
+    when that snapshot is missing ``ok`` is False and the caller exits with EXIT_NO_DATA.
+    """
+    if cfg.dry_run:
+        return products, fin_src, subsidies, sub_src, True
+    ok = True
+    if fin_src.startswith("seed_"):
+        snap = load_last_good_snapshot(cfg.data_dir, "finlife")
+        if snap is None:
+            _gha_warning("finlife live fetch failed and data/last_good/finlife.json is missing; deploy skipped")
+            ok = False
+        else:
+            items, fin_src = snap
+            products = [FinancialProduct(**it) for it in items]
+            _gha_warning(f"finlife live fetch failed; using {fin_src}")
+    if sub_src.startswith("seed_"):
+        snap = load_last_good_snapshot(cfg.data_dir, "subsidy24")
+        if snap is None:
+            _gha_warning("subsidy24 live fetch failed and data/last_good/subsidy24.json is missing; deploy skipped")
+            ok = False
+        else:
+            items, sub_src = snap
+            subsidies = [SubsidyProgram(**it) for it in items]
+            _gha_warning(f"subsidy24 live fetch failed; using {sub_src}")
+    return products, fin_src, subsidies, sub_src, ok
+
+
 def cmd_run(cfg: SiteConfig) -> int:
     products, fin_src = fetch_financial_products(cfg)
     subsidies, sub_src = fetch_subsidy_programs(cfg)
-    is_sample = fin_src.startswith("seed_") or sub_src.startswith("seed_")
 
-    # 1) Save last-good live snapshots for future outage self-healing
-    if not fin_src.startswith("seed_"):
+    # 1) Save last-good live snapshots (restored by actions/cache in CI, never committed)
+    if fin_src.startswith("live_"):
         save_last_good_snapshot(cfg.data_dir, "finlife", [p.__dict__ for p in products], fin_src)
-    if not sub_src.startswith("seed_"):
+    if sub_src.startswith("live_"):
         save_last_good_snapshot(cfg.data_dir, "subsidy24", [s.__dict__ for s in subsidies], sub_src)
 
-    # 2) Affiliate LinkGuard: verify CPA & Coupang links and auto-heal dead links
-    link_map = {
-        "coupang_deposit": cfg.affiliate_deposit_url,
-        "coupang_loan": cfg.affiliate_loan_url,
-        "coupang_subsidy": cfg.affiliate_subsidy_url,
-        "tenping_auto_rent": "https://iryan.kr/t8hdd04rss",
-        "tenping_money_card": "https://iryan.kr/t8hdd04j25",
-    }
+    products, fin_src, subsidies, sub_src, data_ok = resolve_primary_data(
+        cfg, products, fin_src, subsidies, sub_src
+    )
+    if not data_ok:
+        return EXIT_NO_DATA
+    # Developer banner only in DRY_RUN (P-02)
+    is_sample = cfg.dry_run and (fin_src.startswith("seed_") or sub_src.startswith("seed_"))
+
+    # 2) Affiliate LinkGuard: fallbacks + finance CPA only when review env vars allow it (R-11)
+    link_map = health_check_links()
     _resolved_links, link_healths, healed_events = check_affiliate_links(
         link_map,
-        fallback_url="https://link.coupang.com/a/iSVpT5nClE",
+        fallback_url=FALLBACK_LINKS[0],
         dry_run=cfg.dry_run,
     )
 

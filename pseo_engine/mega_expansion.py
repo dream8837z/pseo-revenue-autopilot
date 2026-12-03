@@ -201,7 +201,7 @@ def generate_mega_expansion_pages(
     is_sample_data: bool,
     base_layout_fn: Callable[..., str],
     adsense_slot_fn: Callable[[SiteConfig, str], str],
-    affiliate_box_fn: Callable[[str, str, str, str], str],
+    affiliate_box_fn: Callable[..., str],
     faq_section_fn: Callable[[list[tuple[str, str]]], tuple[str, dict[str, Any]]],
     page_cls: type,
     esc_fn: Callable[[Any], str],
@@ -252,7 +252,7 @@ def generate_mega_expansion_pages(
     <div class="metric-box highlight"><div class="metric-label">예상 최종 증여세 (3% 공제)</div><div class="metric-value" data-out="tax">-</div></div>
   </div>
 </section>
-{affiliate_box_fn("상속·증여 절세 컨설팅 & 세무기장 무료 견적", "고액 증여 전 세무 전문가 상담과 절세 금융상품(연금·신탁)을 비교해 보세요.", "절세 세무 상담 비교하기", cfg.affiliate_deposit_url)}
+{affiliate_box_fn("salary-tax", "tax")}
 {faq_html}
 <section class="card"><h2>다른 증여세 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -295,7 +295,7 @@ def generate_mega_expansion_pages(
     <div class="metric-box highlight"><div class="metric-label">환급 / 추가납부 예상</div><div class="metric-value" data-out="diff">-</div></div>
   </div>
 </section>
-{affiliate_box_fn("프리랜서·개인사업자 세금 환급 조회 & 간편 세무기장", "숨은 3.3% 환급금 조회와 절세 경비처리 솔루션을 비교해 보세요.", "내 숨은 환급금 확인하기", cfg.affiliate_subsidy_url)}
+{affiliate_box_fn("salary-tax", "freelancer")}
 {faq_html}
 <section class="card"><h2>다른 수입 구간 프리랜서 종소세 계산기</h2><div class="link-grid">{related}</div></section>
 """

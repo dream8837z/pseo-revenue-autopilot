@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from pseo_engine.aff_policy import AUTO_RENT, MONEY_CARD
 from pseo_engine.config import SiteConfig
 from pseo_engine.extra_calculators import (
     calculate_kr_auto_finance,
@@ -154,7 +155,7 @@ def generate_extra_pages(
     is_sample_data: bool,
     base_layout_fn: Callable[..., str],
     adsense_slot_fn: Callable[[SiteConfig, str], str],
-    affiliate_box_fn: Callable[[str, str, str, str], str],
+    affiliate_box_fn: Callable[..., str],
     faq_section_fn: Callable[[list[tuple[str, str]]], tuple[str, dict[str, Any]]],
     page_cls: type,
     esc_fn: Callable[[Any], str],
@@ -222,7 +223,7 @@ def generate_extra_pages(
     <div class="metric-box highlight"><div class="metric-label">예상 월 실수령액</div><div class="metric-value" data-out="net">{fmt_krw_fn(res.monthly_net_krw)}</div></div>
   </div>
 </section>
-{affiliate_box_fn("발급 조건 없는 연회비 무료 머니트리카드 (소득공제 30%)", "연봉 실수령액 절약과 첫 결제 혜택까지! 발급 조건 없이 누구나 간편 신청할 수 있습니다.", "머니트리카드 무료 발급 신청하기", "https://iryan.kr/t8hdd04j25")}
+{affiliate_box_fn("salary-tax", "salary", fin_cpa=MONEY_CARD)}
 {adsense_slot_fn(cfg, "salary-mid")}
 {faq_html}
 <section class="card"><h2>다른 연봉 구간 실수령액 계산기</h2><div class="link-grid">{related}</div></section>
@@ -268,7 +269,7 @@ def generate_extra_pages(
     <div class="metric-box"><div class="metric-label">예상 실업급여 총액</div><div class="metric-value" data-out="unemp">{fmt_krw_fn(res['total_unemployment_krw'])}</div></div>
   </div>
 </section>
-{affiliate_box_fn("퇴직금 IRP 수수료 무료·고금리 예금 비교", "퇴직금을 안전하게 굴릴 수 있는 비대면 IRP 계좌와 정기예금 금리를 비교해 보세요.", "IRP·퇴직금 굴리기 비교", cfg.affiliate_deposit_url)}
+{affiliate_box_fn("salary-tax", "severance")}
 {faq_html}
 <section class="card"><h2>다른 근속·월급 퇴직금 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -320,7 +321,7 @@ def generate_extra_pages(
     <div class="metric-box highlight"><div class="metric-label">총 예상 부대비용</div><div class="metric-value" data-out="total">{fmt_krw_fn(int(res['total_closing_cost_krw']))}</div></div>
   </div>
 </section>
-{affiliate_box_fn("주택담보대출 최저금리 & 이사·인테리어 견적 비교", "잔금일 전 1금융권 주담대 금리와 포장이사·입주청소 견적을 한 번에 비교해 비용을 줄이세요.", "주담대·이사 견적 비교하기", cfg.affiliate_loan_url)}
+{affiliate_box_fn("realestate", "realestate")}
 {faq_html}
 <section class="card"><h2>다른 금액대 부동산 취득세 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -368,7 +369,7 @@ def generate_extra_pages(
     <div class="metric-box"><div class="metric-label">총 할부 이자</div><div class="metric-value" data-out="interest">{fmt_krw_fn(res['total_interest_krw'])}</div></div>
   </div>
 </section>
-{affiliate_box_fn("신차 장기렌트·오토리스 전 렌트사 최저가 1분 비교 (ONEPICK)", "초기 취등록세·보험료 부담 없이 전국 렌트사 월 납입금을 한 번에 비교해 보세요.", "신차 장기렌트 최저가 무료 상담", "https://iryan.kr/t8hdd04rss")}
+{affiliate_box_fn("life", "auto", fin_cpa=AUTO_RENT)}
 {faq_html}
 <section class="card"><h2>다른 차량가·할부기간 계산기</h2><div class="link-grid">{related}</div></section>
 """
