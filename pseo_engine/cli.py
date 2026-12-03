@@ -47,6 +47,13 @@ def _gha_warning(msg: str) -> None:
             fh.write(f"- WARNING: {msg}\n")
 
 
+def x_result_annotation(res: dict) -> str | None:
+    """P-22: X API 402 (no credits / plan) is a warning, not a failure (plan 7.1)."""
+    if res.get("status") == 402:
+        return "::warning title=x_autopost_402::X API returned 402 (payment required); post skipped, build continues"
+    return None
+
+
 def resolve_primary_data(cfg: SiteConfig, products, fin_src: str, subsidies, sub_src: str):
     """P-02: production builds never publish seed data.
 
@@ -157,7 +164,14 @@ def cmd_run(cfg: SiteConfig) -> int:
             else "2026 보조금24·청약홈·K-Startup 공고 최신화 완료"
         )
         x_res = post_to_x(compose_daily_briefing(cfg.site_url, rate_line, sub_line), dry_run=cfg.dry_run)
-        print(f"      X Auto-Post: {x_res}")
+        note = x_result_annotation(x_res)
+        if note:
+            print(note)
+            summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+            if summary:
+                with open(summary, "a", encoding="utf-8") as fh:
+                    fh.write("- WARNING: X API 402, daily post skipped (status=unknown)\n")
+        print(f"      X Auto-Post: mode={x_res.get('mode')} status={x_res.get('status', '-')}")
     return 0 if report.passed else 1
 
 
