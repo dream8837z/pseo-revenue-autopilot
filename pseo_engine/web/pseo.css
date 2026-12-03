@@ -36,6 +36,7 @@ section[data-widget]>h2{font-size:var(--fs-lg);margin:0}
 .table-wrap{-webkit-overflow-scrolling:touch}
 .table-wrap th{background:var(--surface-2);font-weight:600}
 .table-wrap--wide table{min-width:560px}
+.table-wrap:not(.table-wrap--wide) td{overflow-wrap:anywhere;word-break:normal}
 .rate-badge{font-variant-numeric:tabular-nums}
 .faq-item{padding:var(--s3) 0;border-bottom:1px solid var(--border)}
 .faq-item h3{font-size:var(--fs-md);margin:0 0 var(--s1)}

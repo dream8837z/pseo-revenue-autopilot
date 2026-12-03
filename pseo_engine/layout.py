@@ -370,7 +370,7 @@ def footer_html(bp: str, lang: str, as_of: str) -> str:
         f'  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">서비스</h2><ul>{svc}</ul></nav>\n'
         f'  <nav class="ft-info" aria-labelledby="ft-info"><h2 id="ft-info">사이트 정보</h2><ul>{info}</ul></nav>\n'
         '  <p>일부 링크는 제휴 링크이며 수수료를 받을 수 있습니다. <a class="inline" href="/about.html#affiliate">자세히 보기</a></p>\n'
-        f"  <p class=\"ymyl-disclaimer\">출처: 금융감독원, 국세청, 국토교통부, 행정안전부 · 기준일 {_esc(as_of)}</p>\n"
+        f"  <p class=\"ymyl-disclaimer\">출처: 금융감독원, 국세청 · 기준일 {_esc(as_of)}</p>\n"
         "</footer>"
     )
 
