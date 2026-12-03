@@ -104,7 +104,7 @@ def cmd_run(cfg: SiteConfig) -> int:
     )
 
     pages = generate_site(cfg, products, subsidies, is_sample_data=is_sample)
-    report = audit_dist(cfg.dist_dir)
+    report = audit_dist(cfg.dist_dir, site_url=cfg.site_url, data_dir=cfg.data_dir)
     index_result = submit_indexnow(cfg, [p.url for p in pages])
 
     # 3) Self-Evolution tracking (detect new high-rate / new subsidy items vs previous run)
@@ -158,8 +158,8 @@ def cmd_run(cfg: SiteConfig) -> int:
     return 0 if report.passed else 1
 
 
-def cmd_audit(cfg: SiteConfig) -> int:
-    report = audit_dist(cfg.dist_dir)
+def cmd_audit(cfg: SiteConfig, *, summary: bool = False) -> int:
+    report = audit_dist(cfg.dist_dir, site_url=cfg.site_url, data_dir=cfg.data_dir)
     print(f"총 HTML 페이지: {report.total_html_pages}")
     print(f"중복 제목: {len(report.duplicate_titles)}")
     print(f"중복 설명: {len(report.duplicate_descriptions)}")
@@ -168,6 +168,12 @@ def cmd_audit(cfg: SiteConfig) -> int:
     print(f"YMYL 면책 누락: {len(report.missing_ymyl_disclaimer)}")
     print(f"인터랙티브 위젯 누락: {len(report.missing_interactive_widget)}")
     print(f"필수 파일 누락: {len(report.missing_core_files)}")
+    print(f"noindex+타 canonical 충돌: {len(report.index_conflicts)}")
+    print(f"FAQPage JSON-LD: {len(report.faq_page_ld)}")
+    print(f"GSC CSV 오류: {len(report.gsc_errors)}")
+    if summary:
+        for line in report.summary_lines():
+            print(f"  {line}")
     print(f"최종 결과: {'PASS' if report.passed else 'FAIL'}")
     return 0 if report.passed else 1
 
@@ -210,7 +216,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="데이터 수집 -> 63개+ SEO 페이지 빌드 -> SEO 감사 -> IndexNow 실행")
-    sub.add_parser("audit", help="dist/ 디렉터리 SEO·YMYL 품질 감사")
+    audit_p = sub.add_parser("audit", help="dist/ 디렉터리 SEO·YMYL 품질 감사")
+    audit_p.add_argument("--summary", action="store_true", help="디렉터리별 index/noindex/canonical 수 출력")
     serve_p = sub.add_parser("serve", help="빌드된 dist/ 로컬 미리보기 서버 실행")
     serve_p.add_argument("--port", type=int, default=8080, help="로컬 포트 (기본: 8080)")
     sub.add_parser("revenue-sim", help="월간 트래픽별 예상 애드센스 + CPA 수익 시뮬레이션")
@@ -221,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         return cmd_run(cfg)
     if args.command == "audit":
-        return cmd_audit(cfg)
+        return cmd_audit(cfg, summary=args.summary)
     if args.command == "serve":
         return cmd_serve(cfg, args.port)
     if args.command == "revenue-sim":

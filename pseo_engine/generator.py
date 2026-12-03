@@ -13,7 +13,9 @@ from pseo_engine.aff_policy import FinCpa
 from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
+from pseo_engine.index_policy import apply_index_policy
 from pseo_engine.rates import site_year
+from pseo_engine.rep_blocks import REPRESENTATIVES, deposit_rep_block, loan_rep_block
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
 from pseo_engine.fetchers import FinancialProduct, SubsidyProgram
 from pseo_engine.mega_expansion import MEGA_EXPANSION_JS, generate_mega_expansion_pages
@@ -671,6 +673,19 @@ def _infer_max_income_pct(eligibility: str) -> int:
     return 999
 
 
+def _data_as_of(cfg: SiteConfig) -> str:
+    """기준일: last-good snapshot 또는 수집 캐시의 시각(빌드일 아님)."""
+    for path in (cfg.data_dir / "last_good" / "finlife.json", cfg.data_dir / "cache" / "financial_products.json"):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        stamp = str(payload.get("saved_at_utc") or payload.get("fetched_at") or "")
+        if len(stamp) >= 10:
+            return stamp[:10]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 def generate_site(
     cfg: SiteConfig,
     products: list[FinancialProduct],
@@ -682,6 +697,7 @@ def generate_site(
     dist = cfg.dist_dir
     dist.mkdir(parents=True, exist_ok=True)
     _write_assets(dist)
+    data_as_of = _data_as_of(cfg)
 
     deposits = sorted(
         [p for p in products if p.product_type == "deposit"],
@@ -784,6 +800,7 @@ def generate_site(
   <h2>{site_year()} 시중은행·인터넷은행 정기예금 금리 비교표</h2>
   {_build_product_table(deposits, "기본 금리")}
 </section>
+{deposit_rep_block(deposits, data_as_of, not is_sample_data) if rel_path == REPRESENTATIVES["deposit"] else ""}
 
 {_affiliate_box("savings", "deposit")}
 
@@ -1010,6 +1027,7 @@ def generate_site(
   <h2>{site_year()} 은행별 {_esc(label)} 금리 비교표</h2>
   {_build_product_table(prods, "최저 금리")}
 </section>
+{loan_rep_block(amt, months, label, data_as_of) if rel_path == REPRESENTATIVES["loan"] else ""}
 
 {_affiliate_box("loan", "loan")}
 
@@ -1509,4 +1527,6 @@ def generate_site(
 """
         app_js_path.write_text(app_js_path.read_text(encoding="utf-8") + attr_js, encoding="utf-8")
 
+    # 10. 색인 정책(P-11: R-01~05·07·14): 실패는 배포 중단이 아니라 noindex/canonical + summary
+    apply_index_policy(dist, cfg.site_url, cfg.data_dir)
     return pages

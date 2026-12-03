@@ -7,3 +7,6 @@ dist/
 .DS_Store
 data/last_good/
 data/health_report.json
+data/page_hashes.json
+data/deprecated_until.json
+data/index_summary.json

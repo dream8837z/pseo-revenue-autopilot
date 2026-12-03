@@ -8,6 +8,7 @@ from typing import Any, Callable
 from pseo_engine.aff_policy import AUTO_RENT, MONEY_CARD
 from pseo_engine.config import SiteConfig
 from pseo_engine.rates import load_rates, site_year
+from pseo_engine.rep_blocks import REPRESENTATIVES, salary_rep_block
 from pseo_engine.year_end import rates_table_html, salary_rate_data_attrs, year_end_refund_page
 from pseo_engine.extra_calculators import (
     calculate_kr_auto_finance,
@@ -277,6 +278,7 @@ def generate_extra_pages(
   </div>
 </section>
 {rates_table}
+{salary_rep_block(year) if rel_path == REPRESENTATIVES["salary"] else ""}
 <section class="card"><h2>다음에 계산해 볼 것</h2><div class="link-grid"><a class="link-pill" href="../salary/year-end-refund.html">{year}년 연말정산 환급 예상 계산기</a></div></section>
 {affiliate_box_fn("salary-tax", "salary", fin_cpa=MONEY_CARD)}
 {adsense_slot_fn(cfg, "salary-mid")}

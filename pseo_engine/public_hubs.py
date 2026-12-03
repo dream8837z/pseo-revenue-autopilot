@@ -408,7 +408,7 @@ def generate_public_hub_pages(
             else f"{rname} 아파트 매매가와 면적을 넣으면 평당가와 주택담보대출 월 상환액을 계산해요."
         )
         trades_section = (
-            f"""<section class="card" data-module="apt-trades">
+            f"""<section class="card" data-module="apt-trades" data-unique-block="apt-trades">
   <h2>{esc_fn(rname)} 최근 아파트 매매 실거래 내역</h2>
   <table><thead><tr><th>단지명 (동/연식)</th><th>전용면적</th><th>층</th><th>실거래가</th><th>계약일</th></tr></thead><tbody>{rows_html}</tbody></table>
 </section>"""
