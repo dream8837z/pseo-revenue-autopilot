@@ -59,6 +59,12 @@ def site_year() -> int:
     return resolve_year()
 
 
+def settlement_year(now: datetime | None = None) -> int:
+    """귀속 연도: 7~12월은 올해 귀속 미리보기, 1~6월은 전년 귀속(1~2월 연말정산 기간)."""
+    year = resolve_year(now=now)
+    return year if today_kst(now).month >= 7 else year - 1
+
+
 @lru_cache(maxsize=8)
 def _load_rates_cached(year: int, data_dir: str) -> dict[str, Any]:
     base = Path(data_dir)
@@ -71,7 +77,11 @@ def _load_rates_cached(year: int, data_dir: str) -> dict[str, Any]:
         if p.stem.split("_")[1].isdigit() and int(p.stem.split("_")[1]) < year
     )
     if not candidates:
-        raise FileNotFoundError(f"no rates file for {year} or earlier in {base}")
+        candidates = sorted(
+            (int(p.stem.split("_")[1]), p) for p in base.glob("rates_*.json") if p.stem.split("_")[1].isdigit()
+        )[:1]
+    if not candidates:
+        raise FileNotFoundError(f"no rates file in {base}")
     payload = copy.deepcopy(json.loads(candidates[-1][1].read_text(encoding="utf-8")))
     payload["effective_year"] = year
     for item in payload["rates"].values():

@@ -79,7 +79,7 @@ def _js_rates(rates: dict[str, Any]) -> str:
 def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = html.escape) -> str:
     """Reusable 연말정산 환급 예상 section (also meant for the salary-tax category hub, P-09)."""
     year = rates["effective_year"]
-    tax_year = year if rates.get("settlement_for_current_year", True) else year - 1
+    tax_year = year
     return f"""
 <section class="card" id="year-end-refund" data-widget="year-end-refund" data-rates="{_js_rates(rates)}">
   <h2>{tax_year}년 귀속 연말정산 환급 예상 계산</h2>
@@ -102,7 +102,7 @@ def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = 
 def year_end_refund_page(rates: dict[str, Any], esc_fn: Callable[[Any], str] = html.escape) -> tuple[str, str, str]:
     """Return (title, description, body) for salary/year-end-refund.html."""
     year = rates["effective_year"]
-    title = f"{year} 연말정산 환급 예상 계산기"
+    title = f"{year}년 귀속 연말정산 환급 예상 계산기"
     desc = (
         f"총급여와 원천징수 세액을 넣으면 {year}년 귀속 연말정산 환급·추가 납부 예상액을 계산해요. "
         "소득세법 세율표 기준."

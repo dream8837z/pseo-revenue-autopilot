@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from pseo_engine.aff_policy import AUTO_RENT, MONEY_CARD
 from pseo_engine.config import SiteConfig
-from pseo_engine.rates import load_rates, site_year
+from pseo_engine.rates import load_rates, settlement_year, site_year
 from pseo_engine.rep_blocks import REPRESENTATIVES, salary_rep_block
 from pseo_engine.year_end import rates_table_html, salary_rate_data_attrs, year_end_refund_page
 from pseo_engine.extra_calculators import (
@@ -279,7 +279,7 @@ def generate_extra_pages(
 </section>
 {rates_table}
 {salary_rep_block(year) if rel_path == REPRESENTATIVES["salary"] else ""}
-<section class="card"><h2>다음에 계산해 볼 것</h2><div class="link-grid"><a class="link-pill" href="../salary/year-end-refund.html">{year}년 연말정산 환급 예상 계산기</a></div></section>
+<section class="card"><h2>다음에 계산해 볼 것</h2><div class="link-grid"><a class="link-pill" href="../salary/year-end-refund.html">연말정산 환급 예상 계산기</a></div></section>
 {affiliate_box_fn("salary-tax", "salary", fin_cpa=MONEY_CARD)}
 {adsense_slot_fn(cfg, "salary-mid")}
 {faq_html}
@@ -296,7 +296,8 @@ def generate_extra_pages(
     # 1-b. 연말정산 환급 예상 계산기 (P-23)
     ye_rel = "salary/year-end-refund.html"
     ye_url = f"{cfg.site_url}/{ye_rel}"
-    ye_title, ye_desc, ye_body = year_end_refund_page(rates, esc_fn)
+    ye_rates = load_rates(settlement_year())
+    ye_title, ye_desc, ye_body = year_end_refund_page(ye_rates, esc_fn)
     (dist / ye_rel).write_text(
         base_layout_fn(cfg, title=ye_title, description=ye_desc, canonical_url=ye_url, body_html=ye_body,
                        json_ld_objects=[{"@context": "https://schema.org", "@type": "WebApplication", "name": ye_title, "url": ye_url, "applicationCategory": "FinanceApplication"}],
@@ -304,7 +305,7 @@ def generate_extra_pages(
         encoding="utf-8",
     )
     pages.append(page_cls(ye_rel, ye_url, ye_title, ye_desc, "salary"))
-    hub_links["salary"].insert(0, (f"{year} 연말정산 환급 예상", ye_rel))
+    hub_links["salary"].insert(0, (f"{ye_rates['effective_year']}년 귀속 연말정산 환급 예상", ye_rel))
 
     # 2. 퇴직금 & 실업급여 계산기 (20페이지)
     sev_dir = dist / "severance"

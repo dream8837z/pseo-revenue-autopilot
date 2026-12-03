@@ -45,6 +45,16 @@ class TestResolveYear(unittest.TestCase):
         self.assertEqual(rates_mod.resolve_year(effective_year=2028, data_dir=d), 2028)
 
 
+class TestSettlementYear(unittest.TestCase):
+    def test_settlement_year(self) -> None:
+        with mock.patch.dict(os.environ, {"PSEO_EFFECTIVE_YEAR": ""}), mock.patch.object(
+            rates_mod, "_data_effective_year", return_value=None
+        ):
+            self.assertEqual(rates_mod.settlement_year(datetime(2026, 12, 3, tzinfo=timezone.utc)), 2026)
+            self.assertEqual(rates_mod.settlement_year(datetime(2027, 1, 20, tzinfo=timezone.utc)), 2026)
+            self.assertEqual(rates_mod.settlement_year(datetime(2027, 8, 1, tzinfo=timezone.utc)), 2027)
+
+
 class TestRateFiles(unittest.TestCase):
     def test_rate_files_have_source_and_status(self) -> None:
         for year in (2026, 2027):
@@ -59,6 +69,11 @@ class TestRateFiles(unittest.TestCase):
         r = rates_mod.load_rates(2026)["rates"]
         self.assertAlmostEqual(r["national_pension_employee"]["value"], 0.0475)
         self.assertAlmostEqual(r["health_insurance_employee"]["value"], 0.03595)
+
+    def test_year_before_first_file_uses_earliest(self) -> None:
+        payload = rates_mod.load_rates(2020)
+        self.assertEqual(payload["fallback_from"], 2026)
+        self.assertTrue(all(v["status"] == "확인 필요" for v in payload["rates"].values()))
 
     def test_missing_year_falls_back_and_marks_unconfirmed(self) -> None:
         payload = rates_mod.load_rates(2031)
@@ -85,7 +100,9 @@ class TestYearEndRefund(unittest.TestCase):
         self.assertLess(calculate_year_end_refund(50_000_000, 0, year=2026).refund_krw, 0)
 
     def test_page_and_links(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"PSEO_EFFECTIVE_YEAR": "2026"}):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+            os.environ, {"PSEO_EFFECTIVE_YEAR": "2026"}
+        ), mock.patch("pseo_engine.extra_pages.settlement_year", return_value=2026):
             cfg = make_cfg(Path(tmp))
             products, _ = fetch_financial_products(cfg)
             subsidies, _ = fetch_subsidy_programs(cfg)
@@ -93,7 +110,7 @@ class TestYearEndRefund(unittest.TestCase):
             page = (cfg.dist_dir / "salary" / "year-end-refund.html").read_text(encoding="utf-8")
             self.assertIn('data-widget="year-end-refund"', page)
             self.assertIn('id="method"', page)
-            self.assertIn("2026 연말정산 환급 예상 계산기", page)
+            self.assertIn("2026년 귀속 연말정산 환급 예상 계산기", page)
             salary = (cfg.dist_dir / "salary" / "salary-5000man.html").read_text(encoding="utf-8")
             self.assertIn("year-end-refund.html", salary)
             self.assertIn('data-np-rate="0.0475"', salary)
