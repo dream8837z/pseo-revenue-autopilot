@@ -38,6 +38,15 @@ def asset_v(name: str) -> str:
     return ASSET_VERSIONS.get(name, "0")
 
 
+def og_image_meta(cfg: Any, key: str) -> str:
+    """P-20: og:image / twitter:image for Korean pages when static/og/<key>.jpg was built (scripts/build_og.py)."""
+    if not key or not (cfg.dist_dir.parent / "static" / "og" / f"{key}.jpg").exists():
+        return ""
+    url = f"{cfg.site_url.rstrip('/')}/og/{key}.jpg"
+    return (f'<meta property="og:image" content="{_esc(url)}"><meta property="og:image:width" content="1200">'
+            f'<meta property="og:image:height" content="630"><meta name="twitter:image" content="{_esc(url)}">')
+
+
 def widget_scripts(body: str, asset_prefix: str) -> str:
     """Deferred <script> tags for the widget bundles this page needs (after app.js, original order)."""
     present = set(_WIDGET_ATTR.findall(body))
@@ -641,6 +650,7 @@ def render_page(
             site_verif += f'<meta name="{meta}" content="{_esc(val)}">'
     page_type = "hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool")
     widget_js = widget_scripts(body, asset_prefix)
+    og_image = og_image_meta(cfg, cat["slug"] if (cat and lang == "ko") else ("home" if lang == "ko" else ""))
     # the site's own favicon (static/ is copied into dist) instead of a 404 on the host root
     icon_link = (f'<link rel="icon" href="{_esc(bp)}/favicon.ico" sizes="any">'
                  if (cfg.dist_dir.parent / "static" / "favicon.ico").exists() else "")
@@ -659,6 +669,7 @@ def render_page(
   <meta property="og:url" content="{_esc(canonical_url)}">
   <meta property="og:site_name" content="{BRAND if lang == 'ko' else BRAND_EN}">
   <meta name="twitter:card" content="summary_large_image">
+  {og_image}
   {site_verif}
   {HEAD_THEME_JS}
   {icon_link}

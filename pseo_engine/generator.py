@@ -1014,6 +1014,11 @@ def generate_site(
         for item in static_dir.iterdir():
             if item.is_file():
                 (dist / item.name).write_bytes(item.read_bytes())
+        og_src = static_dir / "og"  # P-20: prebuilt OG images (scripts/build_og.py)
+        if og_src.is_dir():
+            (dist / "og").mkdir(exist_ok=True)
+            for item in og_src.glob("*.jpg"):
+                (dist / "og" / item.name).write_bytes(item.read_bytes())
 
     # 10. 색인 정책(P-11: R-01~05·07·14): 실패는 배포 중단이 아니라 noindex/canonical + summary
     apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)
