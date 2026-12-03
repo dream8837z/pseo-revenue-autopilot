@@ -5,8 +5,9 @@ on:
     branches:
       - main
   schedule:
-    # 하루 4회 완전 무인 최신화 (04:00, 10:00, 16:00, 22:00 KST / 01,07,13,19 UTC)
-    - cron: "0 1,7,13,19 * * *"
+    # P-17: 하루 2회 (05:17 KST = 20:17 UTC, 17:47 KST = 08:47 UTC), 분은 00·30 회피
+    - cron: "17 20 * * *"
+    - cron: "47 8 * * *"
     # R-19: 1월 1일 00:17 KST 재빌드(연도·요율 파일 전환)
     - cron: "17 15 31 12 *"
   workflow_dispatch:
@@ -19,6 +20,7 @@ permissions:
 jobs:
   build-and-audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       deploy: ${{ steps.build.outputs.deploy }}
     steps:
@@ -57,9 +59,9 @@ jobs:
         id: build
         env:
           DRY_RUN: "false"
-          SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩(FinToolLab) - 금융·부동산·세금·웹도구 올인원 허브' }}
+          SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩' }}
           SITE_URL: ${{ vars.SITE_URL || 'https://dream8837z.github.io/pseo-revenue-autopilot' }}
-          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL || 'contact@example.com' }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
           FINLIFE_API_KEY: ${{ secrets.FINLIFE_API_KEY }}
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
           ADSENSE_CLIENT_ID: ${{ secrets.ADSENSE_CLIENT_ID }}
@@ -88,6 +90,7 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             exit "$rc"
           fi
+          # P-22: X API 402 is reported by the engine as ::warning:: (never fails the build)
           test ! -f dist/status.html
           echo "deploy=true" >> "$GITHUB_OUTPUT"
 
@@ -130,6 +133,7 @@ jobs:
     needs: build-and-audit
     if: needs.build-and-audit.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
