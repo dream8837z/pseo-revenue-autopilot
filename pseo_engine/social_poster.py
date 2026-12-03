@@ -91,6 +91,6 @@ def compose_daily_briefing(site_url: str, top_rate_line: str, top_subsidy_line: 
         f"📊 [오늘의 핀툴랩 자동 브리핑]\n"
         f"• {top_rate_line}\n"
         f"• {top_subsidy_line}\n\n"
-        f"👉 505종 무료 금융·세금·웹도구 바로가기:\n{base}/index.html\n"
+        f"계산기 홈:\n{base}/index.html\n"
         f"#재테크 #금리비교 #청약 #보조금24 #무료계산기"
     )[:280]

@@ -243,11 +243,11 @@ def generate_extra_pages(
         rel_path = f"salary/salary-{sal // 10_000}man.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_salary(sal)
-        title = f"{year} 연봉 {fmt_manwon_fn(sal)} 실수령액 계산기 (4대보험·세금 공제표)"
+        title = f"{year} 연봉 {fmt_manwon_fn(sal)} 실수령액 계산기"
         desc = (
             f"연봉 {fmt_manwon_fn(sal)}의 {year}년 예상 월 실수령액은 {fmt_krw_fn(res.monthly_net_krw)} "
             f"(세전 {fmt_krw_fn(res.monthly_gross_krw)}, 공제 {fmt_krw_fn(res.total_deduction_krw)}). "
-            f"국민연금·건강보험·소득세 실시간 계산."
+            f"국민연금·건강보험·소득세 계산."
         )
         related = "".join(
             f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>'
@@ -263,10 +263,10 @@ def generate_extra_pages(
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#salary-hub">연봉 실수령액</a> › 연봉 {esc_fn(fmt_manwon_fn(sal))}</nav>
 <h1>{esc_fn(title)}</h1>
-<p class="lead">{year}년 4대보험 요율과 근로소득세 기준을 반영한 연봉 {esc_fn(fmt_manwon_fn(sal))} 실시간 월 실수령액 계산기입니다.</p>
+<p class="lead">{year}년 4대보험 요율과 근로소득세 기준을 반영한 연봉 {esc_fn(fmt_manwon_fn(sal))} 월 실수령액 계산기입니다.</p>
 {adsense_slot_fn(cfg, "salary-top")}
 <section class="card" data-widget="salary-calc" {salary_rate_attrs}>
-  <h2>실시간 연봉 실수령액 계산기</h2>
+  <h2>연봉 실수령액 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>세전 연봉 (원)</label><input type="number" name="salary" value="{sal}" step="1000000"></div>
     <div class="field"><label>월 비과세 식대 (원)</label><input type="number" name="nontax" value="200000" step="50000"></div>
@@ -317,7 +317,7 @@ def generate_extra_pages(
         rel_path = f"severance/sev-{m // 10_000}man-{y}y.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_severance(m, y)
-        title = f"월급 {fmt_manwon_fn(m)} {y}년 근속 퇴직금·실업급여 계산기 ({site_year()} 기준)"
+        title = f"월급 {fmt_manwon_fn(m)} {y}년 근속 퇴직금 계산기"
         desc = f"월급 {fmt_manwon_fn(m)}으로 {y}년 근속 시 예상 법정 퇴직금 {fmt_krw_fn(res['severance_gross_krw'])}, 실업급여 총 {fmt_krw_fn(res['total_unemployment_krw'])} ({res['unemployment_days']}일)."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in hub_links["severance"] if h != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -330,7 +330,7 @@ def generate_extra_pages(
 <p class="lead">근로기준법 퇴직금 산식과 고용보험 실업급여 상·하한액 기준으로 월급 {esc_fn(fmt_manwon_fn(m))}, {y}년 근속 시 수령액을 계산합니다.</p>
 {adsense_slot_fn(cfg, "sev-top")}
 <section class="card" data-widget="severance-calc">
-  <h2>실시간 퇴직금·실업급여 계산기</h2>
+  <h2>퇴직금·실업급여 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>퇴직 전 3개월 평균 월급 (원)</label><input type="number" name="monthly" value="{m}" step="100000"></div>
     <div class="field"><label>총 근속연수 (년)</label><input type="number" name="years" value="{y}" min="1" max="40"></div>
@@ -362,7 +362,7 @@ def generate_extra_pages(
         rel_path = f"realestate/re-{p // 100_000_000}eok-{h}h.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_realestate_cost(p, h)
-        title = f"아파트 {fmt_manwon_fn(p)} {h}주택 취득세·중개보수(복비) 계산기 ({site_year()})"
+        title = f"아파트 {fmt_manwon_fn(p)} {h}주택 취득세·중개보수"
         desc = f"{fmt_manwon_fn(p)} 주택 매매({h}주택) 시 취득세+지방교육세 {fmt_krw_fn(int(res['total_tax_krw']))}, 복비 상한 {fmt_krw_fn(int(res['brokerage_fee_krw']))}, 총 부대비용 {fmt_krw_fn(int(res['total_closing_cost_krw']))}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["realestate"] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -372,10 +372,10 @@ def generate_extra_pages(
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#realestate-hub">부동산 취득세·복비</a> › {esc_fn(fmt_manwon_fn(p))} {h}주택</nav>
 <h1>{esc_fn(title)}</h1>
-<p class="lead">{esc_fn(fmt_manwon_fn(p))} 주택 매매({h}주택 기준) 시 납부할 취득세·지방교육세 및 공인중개사 복비 상한액을 실시간으로 계산합니다.</p>
+<p class="lead">{esc_fn(fmt_manwon_fn(p))} 주택 매매({h}주택 기준) 시 납부할 취득세·지방교육세 및 공인중개사 복비 상한액을 계산합니다.</p>
 {adsense_slot_fn(cfg, "re-top")}
 <section class="card" data-widget="realestate-calc">
-  <h2>실시간 부동산 취득세·복비 계산기</h2>
+  <h2>부동산 취득세·복비 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>주택 매매가 (원)</label><input type="number" name="price" value="{p}" step="50000000"></div>
     <div class="field"><label>보유 주택 수</label>
@@ -414,7 +414,7 @@ def generate_extra_pages(
         rel_path = f"auto/auto-{p // 10_000}man-{m}m.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_kr_auto_finance(p, m)
-        title = f"자동차 {fmt_manwon_fn(p)} {m}개월 할부 월납입금·취등록세 계산기 ({site_year()})"
+        title = f"자동차 {fmt_manwon_fn(p)} {m}개월 할부·취등록세 계산"
         desc = f"{fmt_manwon_fn(p)} 신차 구매 시(선수금 20%, 연 5.5%, {m}개월) 취등록세 약 {fmt_krw_fn(res['acq_tax_krw'])}, 월 할부금 {fmt_krw_fn(res['monthly_payment_krw'])}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["auto"] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -427,7 +427,7 @@ def generate_extra_pages(
 <p class="lead">차량가 {esc_fn(fmt_manwon_fn(p))} 신차·중고차 구매 시 취등록세(7%)와 {m}개월 월 할부금, 총 이자를 즉시 계산합니다.</p>
 {adsense_slot_fn(cfg, "auto-top")}
 <section class="card" data-widget="auto-calc">
-  <h2>실시간 자동차 할부·취등록세 계산기</h2>
+  <h2>자동차 할부·취등록세 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>차량 가격 (원)</label><input type="number" name="price" value="{p}" step="1000000"></div>
     <div class="field"><label>할부 기간 (개월)</label><input type="number" name="months" value="{m}" min="6" max="72"></div>
@@ -462,7 +462,7 @@ def generate_extra_pages(
         rel_path = f"en/mortgage-{amt // 1000}k-{yr}y.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_usd_mortgage(amt, yr, 6.25)
-        title = f"${amt:,} Mortgage Payment Calculator ({yr}-Year Fixed, {site_year()} Rates)"
+        title = f"${amt:,} {yr}-Year Mortgage Payment Calculator"
         desc = f"Calculate monthly P&I payment on a ${amt:,} {yr}-year fixed mortgage at 6.25%: ${res['monthly_payment_usd']:,}/mo, total interest ${res['total_interest_usd']:,}."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["en_global"][:16] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
@@ -508,7 +508,7 @@ def generate_extra_pages(
         rel_path = f"en/compound-{init // 1000}k-{mc}m-{yr}y.html"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_usd_compound(init, mc, yr, 8.0)
-        title = f"${init:,} Invested + ${mc:,}/Month for {yr} Years — Compound Interest Calculator"
+        title = f"${init:,} + ${mc:,}/Month for {yr} Years: Compound Interest"
         desc = f"Starting with ${init:,} and contributing ${mc:,}/month at 8% annual return grows to ${res['future_value_usd']:,} in {yr} years (${res['total_growth_usd']:,} investment growth)."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["en_global"][20:] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([

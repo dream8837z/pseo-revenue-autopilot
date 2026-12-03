@@ -115,7 +115,8 @@ class TestYearEndRefund(unittest.TestCase):
             self.assertIn("year-end-refund.html", salary)
             self.assertIn('data-np-rate="0.0475"', salary)
             self.assertIn("(확인 필요)", salary)  # unconfirmed values are labelled
-            self.assertIn("year-end-refund.html", (cfg.dist_dir / "index.html").read_text(encoding="utf-8"))
+            hub = cfg.dist_dir / "category" / "salary-tax" / "index.html"
+            self.assertIn("year-end-refund.html", hub.read_text(encoding="utf-8"))
             # no hard-coded year left in titles when the year rolls over
             with mock.patch.dict(os.environ, {"PSEO_EFFECTIVE_YEAR": "2027"}):
                 generate_site(cfg, products, subsidies, is_sample_data=False)

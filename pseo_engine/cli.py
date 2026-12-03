@@ -146,7 +146,7 @@ def cmd_run(cfg: SiteConfig) -> int:
         rate_line = (
             f"오늘의 최고 금리: {top_p.bank_name} {top_p.product_name} (최고 연 {top_p.max_rate_pct:.2f}%)"
             if top_p
-            else "6대 공공 API 금리·실거래가 실시간 업데이트 완료"
+            else "6대 공공 API 금리·실거래가 업데이트 완료"
         )
         sub_line = (
             f"핵심 지원금: {top_s.title} ({top_s.agency})"

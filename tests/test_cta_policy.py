@@ -125,9 +125,14 @@ class TestBuiltSite(unittest.TestCase):
             self.assertNotIn("누구나 간편 신청", text, path)
 
     def test_home_box_is_at_bottom_without_goldbox(self) -> None:
+        # plan 5.3: the calculator home carries no affiliate/ad block; category hubs keep one at the bottom
         home = (self.dist / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("골드박스", home)
-        main = home[home.index("<main"): home.index("</main>")]
+        self.assertNotIn('class="aff-box"', home)
+        hub = (self.dist / "category" / "savings" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("골드박스", hub)
+        main = hub[hub.index("<main"): hub.index("</main>")]
+        self.assertEqual(main.count('class="aff-box"'), 1)
         self.assertGreater(main.rindex('class="aff-box"'), main.rindex("<section"))
 
 

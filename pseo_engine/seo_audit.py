@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -68,6 +69,7 @@ _CANONICAL_RE = re.compile(r'<link rel="canonical" href="([^"]*)">', re.IGNORECA
 def audit_dist(dist_dir: Path, *, site_url: str | None = None, data_dir: Path | None = None) -> AuditReport:
     """Audit generated static site for SEO hygiene, broken links, JSON-LD, and YMYL compliance."""
     report = AuditReport()
+    base_prefix = urlsplit(site_url).path.rstrip("/") if site_url else "/pseo-revenue-autopilot"
     if site_url and data_dir is not None:
         try:
             load_gsc(data_dir, site_url)
@@ -121,7 +123,7 @@ def audit_dist(dist_dir: Path, *, site_url: str | None = None, data_dir: Path | 
             state = "canonical"
         else:
             state = "index"
-        bucket = report.index_counts.setdefault(rel.split("/", 1)[0] if "/" in rel else "", {"index": 0, "noindex": 0, "canonical": 0})
+        bucket = report.index_counts.setdefault(rel.split("/", 1)[0] if "/" in rel and not rel.startswith("category/") else "", {"index": 0, "noindex": 0, "canonical": 0})
         bucket[state] += 1
 
         # Check JSON-LD validity
@@ -150,7 +152,18 @@ def audit_dist(dist_dir: Path, *, site_url: str | None = None, data_dir: Path | 
             target_part = href.split("#", 1)[0].split("?", 1)[0]
             if not target_part:
                 continue
-            resolved = (path.parent / target_part).resolve()
+            if target_part.startswith("/"):
+                # root-absolute: this site's prefix resolves inside dist, other same-origin sites are out of scope
+                if not target_part.startswith(base_prefix + "/"):
+                    continue
+                target_part = target_part[len(base_prefix) + 1 :]
+                if not target_part or target_part.endswith("/"):
+                    target_part += "index.html"
+                resolved = (dist_dir / target_part).resolve()
+            else:
+                if target_part.endswith("/"):
+                    target_part += "index.html"
+                resolved = (path.parent / target_part).resolve()
             if not resolved.exists():
                 report.broken_internal_links.append(f"{rel} -> {href}")
 

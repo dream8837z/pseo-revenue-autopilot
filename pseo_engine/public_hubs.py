@@ -401,7 +401,7 @@ def generate_public_hub_pages(
             f"<td>{esc_fn(t.deal_date)}</td></tr>"
             for t in trades[:12]
         )
-        title = f"{site_year()} {rname} 아파트 매매 실거래가 조회 & 평당가·주담대 계산기"
+        title = f"{site_year()} {rname} 아파트 실거래가·전세가율"
         desc = (
             f"국토교통부 실거래가 공개 데이터 기준 {rname} 최근 아파트 매매 거래 {len(trades)}건과 평당가·주택담보대출 월 상환액을 계산해요."
             if trades
@@ -476,7 +476,7 @@ def generate_public_hub_pages(
             f"<td><a href='{esc_fn(c.detail_url)}' rel='noopener noreferrer' target='_blank'>공고 보기 ↗</a></td></tr>"
             for c in filtered[:15]
         )
-        title = f"{site_year()} {rname} 아파트 청약홈 분양 일정 & 84점 청약가점 계산기"
+        title = f"{site_year()} {rname} 청약 일정·청약가점 계산기"
         desc = (
             f"청약홈 공고 기준 {rname} 아파트 분양 공고 {len(filtered)}건의 접수 일정과 84점 만점 청약가점을 계산해요."
             if filtered
@@ -501,7 +501,7 @@ def generate_public_hub_pages(
 <p class="lead">한국부동산원 청약홈 공식 오픈 API 데이터를 매일 자동 반영하여 {esc_fn(rname)} 최신 분양 공고와 내 청약가점을 즉시 계산합니다.</p>
 {adsense_slot_fn(cfg, f"ch-{rslug}-top")}
 <section class="card" data-widget="cheongyak-score-calc">
-  <h2>84점 만점 청약가점 실시간 계산기</h2>
+  <h2>84점 만점 청약가점 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>무주택기간 (최대 32점)</label>
       <select name="homeless"><option value="2">1년 미만 (2점)</option><option value="10">4~5년 (10점)</option><option value="16" selected>7~8년 (16점)</option><option value="22">10~11년 (22점)</option><option value="32">15년 이상 (32점)</option></select>
@@ -531,7 +531,7 @@ def generate_public_hub_pages(
         )
         pages.append(page_cls(rel, url, title, desc, "cheongyak"))
 
-    # --- 갈래 4: K-Startup 정부 창업·소상공인 지원사업 실시간 공고 허브 (6페이지) ---
+    # --- 갈래 4: K-Startup 정부 창업·소상공인 지원사업 공고 허브 (6페이지) ---
     st_dir = dist / "startup"
     st_dir.mkdir(parents=True, exist_ok=True)
     st_cats = [
@@ -557,7 +557,7 @@ def generate_public_hub_pages(
             f"<td><a href='{esc_fn(s.detail_url)}' rel='noopener noreferrer' target='_blank'>상세 ↗</a></td></tr>"
             for s in filtered[:20]
         )
-        title = f"{site_year()} K-Startup {cname} 정부 창업지원사업 실시간 공고 모음"
+        title = f"{site_year()} K-Startup {cname} 창업지원사업 공고"
         desc = (
             f"K-Startup 공고 기준 {cname} 분야 정부 창업 지원사업 공고 {len(filtered)}건을 키워드로 찾아봐요."
             if filtered
@@ -580,7 +580,7 @@ def generate_public_hub_pages(
 <p class="lead">창업진흥원 K-Startup 공식 API에서 현재 모집 중인 {esc_fn(cname)} 정부 지원사업 공고를 매일 자동 수집해 정리합니다.</p>
 {adsense_slot_fn(cfg, f"st-{cslug}-top")}
 <section class="card" data-widget="startup-filter">
-  <h2>모집 공고 키워드 실시간 필터</h2>
+  <h2>모집 공고 키워드 필터</h2>
   <div class="field"><label>지역·키워드 검색 (예: 서울, 경기, AI, 여성, 입주, 사업화)</label><input type="search" name="query" placeholder="키워드를 입력하면 아래 표가 즉시 필터링됩니다..."></div>
   {startup_table}
 </section>
@@ -619,8 +619,8 @@ def generate_public_hub_pages(
             f"<td><strong>{esc_fn(m.name)}</strong></td><td>{esc_fn(m.description)}</td></tr>"
             for m in filtered[:15]
         )
-        title = f"{site_year()} {mname} 비급여 진료비 기준 & 4세대 실손보험 자기부담금 계산기"
-        desc = f"건강보험심사평가원 공식 비급여 진료비 코드 정보 기반 {mname} 안내 및 4세대 실손의료보험 급여(20%)·비급여(30%) 환급액 실시간 계산기."
+        title = f"{site_year()} {mname} 비급여 진료비·실손 자기부담금"
+        desc = f"건강보험심사평가원 공식 비급여 진료비 코드 정보 기반 {mname} 안내 및 4세대 실손의료보험 급여(20%)·비급여(30%) 환급액 계산기."
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in hub_links["medical"] if h != rel)
         faq_html, faq_ld = faq_section_fn([
             ("4세대 실손보험의 급여와 비급여 자기부담률은 얼마인가요?", "4세대 실손보험은 급여 항목 20%(최소 1~2만 원), 비급여 항목 30%(최소 3만 원)를 본인이 부담하고 나머지를 보장받습니다."),

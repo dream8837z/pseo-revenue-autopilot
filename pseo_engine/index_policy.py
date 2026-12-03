@@ -58,8 +58,8 @@ _LD_BLOCK_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>\s
 _ADS_SCRIPT_RE = re.compile(r'<script async src="https://pagead2\.googlesyndication\.com[^"]*"[^>]*></script>')
 _AD_SLOT_RE = re.compile(r'<div class="ad-slot[^"]*"[^>]*>.*?</div>', re.S)
 _INS_RE = re.compile(r"<ins class=\"adsbygoogle\".*?</ins>", re.S)
-_BREADCRUMB_RE = re.compile(r'<nav class="breadcrumb">(.*?)</nav>', re.S)
-_A_RE = re.compile(r'<a href="([^"]+)">(.*?)</a>', re.S)
+_BREADCRUMB_RE = re.compile(r'<nav class="ygg-breadcrumb"[^>]*>\s*<ol>(.*?)</ol>', re.S)
+_A_RE = re.compile(r'<a href="([^"]+)"[^>]*>(.*?)</a>', re.S)
 
 
 class GscPrefixError(ValueError):
@@ -165,7 +165,7 @@ def decide(
     summary = IndexSummary(gsc_present=gsc is not None)
     by_dir: dict[str, list[str]] = {}
     for rel in pages:
-        if "/" in rel:
+        if "/" in rel and not rel.startswith("category/"):
             by_dir.setdefault(rel.split("/", 1)[0], []).append(rel)
         else:
             summary.decisions[rel] = PageDecision(rel, "", 0.0, "index", reason="root")
@@ -250,6 +250,8 @@ def _breadcrumb_ld(page_html: str, page_url: str, site_url: str, title: str) -> 
     base = page_url.rsplit("/", 1)[0] + "/"
     for href, label in _A_RE.findall(m.group(1)):
         name = html.unescape(_TAG_RE.sub("", label)).strip()
+        if href == "/" or name in {"핀툴랩", "FinToolLab"} and len(items) == 1:
+            continue  # position 1 (site root) is already in the list
         if href.split("#")[0].endswith("index.html") and name in {"홈", "Home"}:
             name = "계산기 홈"
         target = href if href.startswith("http") else _resolve(base, href)
@@ -260,6 +262,8 @@ def _breadcrumb_ld(page_html: str, page_url: str, site_url: str, title: str) -> 
 
 def _resolve(base: str, href: str) -> str:
     parts = urlsplit(base)
+    if href.startswith("/"):
+        return f"{parts.scheme}://{parts.netloc}{href}"
     path_parts = parts.path.split("/")[:-1]
     for seg in href.split("/"):
         if seg == "..":

@@ -1,0 +1,70 @@
+/* pseo page parts on top of tokens.css + site.css (plan 3.3). Spacing tokens only, no gradients or shadows. */
+.main-content{padding-bottom:var(--s7)}
+.main-content>h1{margin:var(--s3) 0 var(--s4)}
+.main-content h2{margin:0 0 var(--s4)}
+.panel{margin:0 0 var(--s7)}
+.panel h3{margin:var(--s4) 0 var(--s2)}
+.panel p{margin:0 0 var(--s3)}
+a.inline{display:inline;min-height:0;color:var(--accent);text-decoration:underline}
+.ygg-footer a.inline{display:inline;min-height:0;color:var(--accent);text-decoration:underline}
+.lead{color:var(--text-2);margin:var(--s5) 0 var(--s7)}
+section[data-widget]{display:grid;gap:var(--s3);padding:var(--s4);border:1px solid var(--border-input);border-radius:var(--radius);background:var(--surface);margin-bottom:var(--s4)}
+section[data-widget]>h2{font-size:var(--fs-lg);margin:0}
+.calc-grid{display:grid;gap:var(--s4)}
+@media (min-width:768px){.calc-grid{grid-template-columns:1fr 1fr}}
+.field input,.field select{width:100%}
+.field textarea{width:100%;min-height:96px;padding:var(--s3);font:var(--fs-md)/1.5 var(--mono);border:1px solid var(--border-input);border-radius:var(--radius-sm);background:var(--bg);color:var(--text)}
+.field .hint{margin:0}
+.field .err{margin:0}
+.field .err svg{flex:none}
+.chips{margin-top:var(--s1)}
+.result-strip{display:grid;gap:var(--s2);margin-top:var(--s2);padding:var(--s4);border-radius:var(--radius);background:var(--bg);border:1px solid var(--border)}
+.metric-box{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3)}
+.metric-label{font-size:var(--fs-sm);color:var(--text-2)}
+.metric-value{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;color:var(--text)}
+.metric-box.highlight{order:-1;flex-direction:column;align-items:flex-start;gap:var(--s1);padding-bottom:var(--s3);border-bottom:1px solid var(--border)}
+.metric-box.highlight .metric-value{font-size:22px;font-weight:700;text-align:left}
+.source-note,.review-note{margin:var(--s1) 0}
+.next-calc{margin:var(--s5) 0 0;padding-top:var(--s5);border-top:1px solid var(--border)}
+.next-calc h2{font-size:var(--fs-lg)}
+.related a{color:var(--accent)}
+.link-grid{display:grid;grid-template-columns:1fr;column-gap:var(--s4)}
+@media (min-width:768px){.link-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:1080px){.link-grid{grid-template-columns:1fr 1fr 1fr}}
+.link-pill{display:flex;align-items:center;min-height:44px;border-bottom:1px solid var(--border);color:var(--accent);text-decoration:none;font-size:var(--fs-sm)}
+.link-pill:hover{text-decoration:underline}
+.table-wrap{-webkit-overflow-scrolling:touch}
+.table-wrap th{background:var(--surface-2);font-weight:600}
+.table-wrap--wide table{min-width:560px}
+.rate-badge{font-variant-numeric:tabular-nums}
+.faq-item{padding:var(--s3) 0;border-bottom:1px solid var(--border)}
+.faq-item h3{font-size:var(--fs-md);margin:0 0 var(--s1)}
+.faq-item p{margin:0;color:var(--text-2)}
+.subsidy-item{padding:var(--s4);border:1px solid var(--border-input);border-radius:var(--radius);margin-bottom:var(--s3);background:var(--bg)}
+.subsidy-item h3{margin:var(--s2) 0}
+.subsidy-item.matched{border-color:var(--ok)}
+.subsidy-item .tag{display:inline-block;margin-right:var(--s1)}
+.aff-box{margin-top:var(--s5)}
+.aff-box .aff-title{margin:0;font-size:var(--fs-md);font-weight:700}
+.aff-box .aff-disclosure{margin:0;font-size:var(--fs-xs);color:var(--text-2)}
+.aff-box .btn{justify-self:start}
+.successor{display:grid;gap:var(--s2);padding:var(--s4);margin-bottom:var(--s5);border:1px solid var(--border-input);border-radius:var(--radius);background:var(--surface)}
+.successor p{margin:0}
+.sample-banner{padding:var(--s3) var(--s4);border:1px solid var(--warn);border-radius:var(--radius-sm);color:var(--warn);font-size:var(--fs-sm)}
+pre,code{font-family:var(--mono)}
+/* calculator home and category hubs (plan 5.2, 5.3) */
+.intro{color:var(--text-2);margin:0 0 var(--s4)}
+.home-search{margin:0 0 var(--s7)}
+.home-search label{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--s1)}
+.cat-section{margin:0 0 var(--s7)}
+.cat-section h2 a{color:var(--text);text-decoration:none}
+.tool-list{margin:0;padding:0;list-style:none}
+.tool-list a{display:flex;align-items:center;min-height:44px;color:var(--accent);border-bottom:1px solid var(--border);text-decoration:none}
+.tool-list a:hover{text-decoration:underline}
+.tool-list--long li{content-visibility:auto;contain-intrinsic-size:auto 44px}
+.more-link{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--accent)}
+.group{margin:0 0 var(--s7)}
+.group details{margin-top:0}
+.group summary,.presets summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--text-2);font-size:var(--fs-sm)}
+.presets{margin:0 0 var(--s7)}
+.card-list{margin:0 0 var(--s7)}
