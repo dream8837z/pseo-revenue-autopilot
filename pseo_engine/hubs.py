@@ -180,7 +180,7 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         "<h1>카테고리별로 계산기를 찾아요</h1>"
         '<p class="intro">찾는 계산기의 카테고리를 고르거나 이름으로 검색해 보세요. 각 카테고리의 자주 쓰는 계산기 4개를 아래에 모았어요.</p>'
         + _search_box(bp, f"{bp}/search-index.json", "home-q")
-        + '<div class="card-grid card-grid--compact card-list">' + "".join(cards) + "</div>"
+        + '<div class="card-grid card-grid--compact card-list home-cats">' + "".join(cards) + "</div>"
         + "".join(sections)
     )
     ld = [
@@ -255,7 +255,7 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
         + f'<p class="intro" data-guide-intro>{esc(INTROS[slug])}</p>'
         + notes
         + _search_box(bp, f"{bp}/category/{slug}/search-index.json", "cat-q")
-        + (f'<div class="card-grid card-list">{"".join(cards)}</div>' if cards else "")
+        + (f'<div class="card-grid card-list rep-cards">{"".join(cards)}</div>' if cards else "")
         + "".join(group_html)
         + render_box(slug, "hub")
     )

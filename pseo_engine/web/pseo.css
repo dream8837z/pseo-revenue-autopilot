@@ -69,3 +69,25 @@ pre,code{font-family:var(--mono)}
 .group summary,.presets summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--text-2);font-size:var(--fs-sm)}
 .presets{margin:0 0 var(--s7)}
 .card-list{margin:0 0 var(--s7)}
+/* V6 (D7): calculator-home category cards. 390: 2 rows of 2 cards, then the last 3 as one row of
+   title-only mini cards (different shape). >=768: 4 columns = 2 rows. Spacing from tokens only. */
+.card-grid.home-cats{grid-template-columns:repeat(6,1fr)}
+.home-cats .card{grid-column:span 3}
+.home-cats .card:nth-child(n+5){grid-column:span 2;min-height:0;padding:var(--s3);justify-content:center}
+.home-cats .card:nth-child(n+5) .card__desc{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:359px){.home-cats .card:nth-child(n+5){grid-column:span 3}}
+@media (min-width:768px){
+ .card-grid.home-cats{grid-template-columns:repeat(4,1fr)}
+ .home-cats .card,.home-cats .card:nth-child(n+5){grid-column:auto;min-height:0;padding:var(--s4);justify-content:flex-start}
+ .home-cats .card:nth-child(n+5) .card__desc{position:static;width:auto;height:auto;overflow:hidden;clip:auto;white-space:normal}
+}
+/* V10: tokens.css drops the nav fade in forced-colors, but site.css (loaded later) sets it again; re-assert last */
+@media (forced-colors:active){.ygg-nav,.ygg-subnav{-webkit-mask-image:none;mask-image:none}}
+/* V6 (D7): category-hub representative cards below 1080px: first card full width, the rest in pairs,
+   an odd last card full width, so no more than 2 rows of the same card shape follow each other */
+@media (max-width:1079px){
+ .card-grid.rep-cards{grid-template-columns:1fr 1fr}
+ .rep-cards .card:first-child,.rep-cards .card:last-child:nth-child(even){grid-column:1/-1}
+}
+/* D9: hub card descriptions are already whole phrases; show them in full instead of the 2-line clamp */
+.rep-cards .card__desc{display:block;overflow:visible;-webkit-line-clamp:none}
