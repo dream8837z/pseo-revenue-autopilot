@@ -1,0 +1,187 @@
+"""R-15 SERP templates for KO tool pages (plan 6, R-15 / L-10).
+
+Each rule parses the generator's working title, then picks the first template candidate that
+fits L-10 (KO title <= 30 chars) *and* keeps the rule's core expression inside the first 15
+characters. Descriptions follow ``{입력}을 넣으면 {결과}를 계산해요. {기관} {기준일} 기준.``
+(list pages without a calculator say ``정리했어요``) and carry the core expression within the
+first 60 characters (Naver snippet).
+
+GSC top queries / Naver search volume are not available yet (plan 10), so the templates are
+the hypothesis wording; they are the only place to change when that data arrives.
+Category hubs, the calculator home, legal pages and English pages are not templated here
+(their titles are fixed in plan 4.3 or follow the EN limit only).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+TITLE_MAX_KO = 30
+DESC_MAX_KO = 80
+CORE_TITLE_SPAN = 15
+CORE_DESC_SPAN = 60
+
+AMT = r"(?:\d+억(?: [\d,]+만)?|[\d,]+만) 원"
+
+
+@dataclass(frozen=True)
+class Rule:
+    name: str
+    rel: str  # regex on the dist-relative path
+    title: str  # regex on the working title (named groups = template slots)
+    core: str  # core expression (may use slots)
+    titles: tuple[str, ...]  # candidates, first that fits wins
+    desc_input: str = ""  # "{입력}" (calculator) ; empty -> list-page sentence in desc_list
+    desc_result: str = ""
+    desc_list: str = ""  # list pages: full first sentence
+    org: str = ""  # "{기관}"; empty -> no 기준 sentence
+    extra: dict = field(default_factory=dict)
+
+
+RULES: tuple[Rule, ...] = (
+    Rule("deposit", r"^deposit/", rf"^정기예금 (?P<amt>{AMT}) (?P<term>\d+개월) 세후 이자 계산기$", "정기예금",
+         ("{amt} 정기예금 {term} 이자 계산 · 세후 금액", "{amt} 정기예금 {term} 이자 계산"),
+         "정기예금 {amt}·{term} 조건", "세후 이자와 만기 수령액", org="금융감독원"),
+    Rule("saving", r"^saving/", rf"^적금 월 (?P<amt>{AMT}) (?P<term>\d+개월) 만기 수령액 계산기$", "적금",
+         ("월 {amt} 적금 {term} 이자 계산 · 세후 금액", "월 {amt} 적금 {term} 이자 계산"),
+         "적금 월 {amt}·{term} 조건", "세후 이자와 만기 수령액", org="금융감독원"),
+    Rule("dca", r"^invest/dca-", rf"^매월 (?P<amt>{AMT}) (?P<yrs>\d+년) 연 (?P<rate>[\d.]+%) 적립식 복리 계산$", "적립식",
+         ("적립식 복리 계산기 · 매월 {amt} {yrs} 연 {rate}", "적립식 복리 · 매월 {amt} {yrs} 연 {rate}"),
+         "적립식 매월 {amt}·{yrs}·연 {rate} 조건", "복리 최종 자산과 수익금"),
+    Rule("avg", r"^invest/avg-", r"^물타기 평단가 (?P<a>[\d,]+원)→(?P<b>[\d,]+원)$", "평단가",
+         ("물타기 평단가 계산 · {a}→{b}", "물타기 평단가 {a}→{b}"),
+         "평단가 계산에 기존 매수가 {a}·추가 매수가 {b} 조건", "새 평균 매입 단가와 총 투자금"),
+    Rule("loan", r"^loan/", rf"^(?P<kind>주택담보대출|전세자금대출) (?P<amt>{AMT}) (?P<term>\d+년) 월 상환액 계산기$", "{kind}",
+         ("{kind} {amt} {term} 이자 계산 · 월 상환액", "{kind} {amt} {term} 이자 계산기"),
+         "{kind} {amt}·{term} 조건", "월 상환액과 총 대출이자", org="금융감독원"),
+    Rule("salary", r"^salary/salary-", rf"^(?P<yr>\d{{4}}) 연봉 (?P<amt>{AMT}) 실수령액 계산기$", "연봉 실수령액",
+         ("{yr} 연봉 실수령액 계산기 · {amt}", "{yr} 연봉 실수령액 · {amt}"),
+         "연봉 실수령액 계산에 {amt} 조건", "4대보험·소득세를 뺀 월 수령액", org="국세청"),
+    Rule("severance", r"^severance/", rf"^월급 (?P<amt>{AMT}) (?P<yrs>\d+년) 근속 퇴직금 계산기$", "퇴직금",
+         ("퇴직금 계산기 · 월급 {amt} {yrs} 근속", "퇴직금 · 월급 {amt} {yrs} 근속"),
+         "퇴직금 계산에 월급 {amt}·근속 {yrs} 조건", "법정 퇴직금과 실업급여", org="고용노동부"),
+    Rule("gift", r"^tax/gift-", rf"^(?P<yr>\d{{4}}) (?P<who>.+?) (?P<amt>{AMT}) 증여세 계산기$", "증여세",
+         ("{yr} 증여세 계산기 · {who} {amt}", "{yr} 증여세 · {who} {amt}"),
+         "증여세 계산에 {who} {amt} 증여 조건", "공제 후 과세표준과 예상 증여세", org="국세청"),
+    Rule("freelance", r"^tax/freelance-", rf"^(?P<yr>\d{{4}}) 프리랜서 (?P<amt>{AMT}) 3\.3% 종소세 계산$", "종소세",
+         ("{yr} 프리랜서 종소세 계산 · {amt} 3.3%", "{yr} 프리랜서 종소세 · {amt}"),
+         "프리랜서 종소세 계산에 연수입 {amt} 조건", "종합소득세 환급·추가 납부 예상액", org="국세청"),
+    Rule("capgains", r"^tax/capgains-", rf"^양도차익 (?P<amt>{AMT}) (?P<yrs>\d+년) 보유 양도세 계산기$", "양도세",
+         ("양도세 계산기 · 양도차익 {amt} {yrs} 보유", "양도세 · 양도차익 {amt} {yrs} 보유"),
+         "양도세 계산에 양도차익 {amt}·보유 {yrs} 조건", "장기보유특별공제 후 양도소득세", org="국세청"),
+    Rule("apt", r"^apt/", r"^(?P<yr>\d{4}) (?P<region>.+?) 아파트 실거래가·전세가율$", "아파트 실거래가",
+         ("{region} 아파트 실거래가·전세가율", "{region2} 아파트 실거래가·전세가율", "{region1} 아파트 실거래가·전세가율"),
+         "{region} 아파트 실거래가 기준 매매가와 면적", "평당가와 주택담보대출 월 상환액", org="국토교통부"),
+    Rule("cheongyak", r"^cheongyak/", r"^(?P<yr>\d{4}) (?P<region>\S+) 청약 일정·청약가점 계산기$", "청약",
+         ("{yr} {region} 청약 일정·청약가점 계산기", "{region} 청약가점 계산기 · {yr} 청약 일정"),
+         "{region} 청약 무주택기간·부양가족·통장 가입기간", "84점 만점 청약가점", org="청약홈"),
+    Rule("re", r"^realestate/", rf"^아파트 (?P<amt>{AMT}) (?P<n>\d주택) 취득세·중개보수$", "취득세",
+         ("{amt} {n} 취득세·중개보수 계산기", "{amt} {n} 취득세·중개보수"),
+         "취득세 계산에 아파트 {amt}·{n} 조건", "취득세와 중개보수 상한", org="행정안전부"),
+    Rule("subsidy", r"^subsidy/", r"^(?P<yr>\d{4}) (?P<region>\S+) (?P<who>.+?) 지원금 자격·신청 방법$", "지원금",
+         ("{yr} {region} 정부지원금 정리 · {who}", "{yr} {region} 지원금 정리 · {who}"),
+         desc_list="{region} 거주 {who} 대상 지원금의 자격 요건·지원 금액·신청 링크를 정리했어요.", org="보조금24"),
+    Rule("startup", r"^startup/", r"^(?P<yr>\d{4}) K-Startup (?P<field>.+?) 창업지원사업 공고$", "창업 지원",
+         ("{yr} 창업 지원사업 정리 · {field}",),
+         desc_list="{field} 분야 창업 지원사업 공고를 K-Startup 링크와 함께 정리했어요.", org="K-Startup"),
+    Rule("medical", r"^medical/", r"^(?P<yr>\d{4}) (?P<item>.+?) 비급여 진료비·실손 자기부담금$", "비급여",
+         ("{item} 비급여 진료비 · 실손 자기부담금", "{item} 비급여 진료비 · 실손", "{item} 비급여 진료비"),
+         "{item} 비급여 진료비", "4세대 실손보험 환급액과 자기부담금", org="건강보험심사평가원"),
+    Rule("pension", r"^life/pension-", rf"^월소득 (?P<amt>{AMT}) (?P<yrs>\d+년) 납부 국민연금 수령액$", "국민연금",
+         ("국민연금 수령액 계산기 · 월소득 {amt} {yrs}", "국민연금 수령액 · 월소득 {amt} {yrs}"),
+         "국민연금 계산에 월소득 {amt}·가입 {yrs} 조건", "65세 이후 월 수령액", org="국민연금공단"),
+    Rule("customs", r"^life/customs-", r"^(?P<where>.+?) 해외직구 (?P<usd>\$[\d,]+) 관부가세 계산기$", "관부가세",
+         ("해외직구 관부가세 계산기 · {where} {usd}", "해외직구 관부가세 · {where} {usd}"),
+         "해외직구 관부가세 계산에 {where} {usd} 구매 조건", "면세 한도 초과 여부와 관세·부가세", org="관세청"),
+    Rule("jw", r"^life/jw-", rf"^보증금 (?P<amt>{AMT}) 전환율 (?P<rate>[\d.]+%) 전월세 전환 계산$", "전월세 전환",
+         ("전월세 전환 계산기 · 보증금 {amt} {rate}", "전월세 전환 · 보증금 {amt} {rate}"),
+         "전월세 전환에 보증금 {amt}·전환율 {rate} 조건", "적정 월세 금액"),
+    Rule("auto", r"^auto/", rf"^자동차 (?P<amt>{AMT}) (?P<term>\d+개월) 할부·취등록세 계산$", "자동차 할부",
+         ("자동차 할부·취등록세 계산기 · {amt} {term}", "자동차 할부·취등록세 · {amt} {term}"),
+         "자동차 할부 계산에 차량 가격 {amt}·{term} 조건", "월 할부금과 취등록세"),
+    Rule("area", r"^convert/area-", r"^전용 (?P<m2>[\d.]+㎡) 몇 평\? (?P<py>[\d.]+평) 환산$", "몇 평",
+         ("전용 {m2} 몇 평? {py} 환산",),
+         desc_list="전용 {m2}가 몇 평인지 평 ↔ ㎡ 변환과 공급면적 기준 평형으로 계산해요."),
+    Rule("bmi", r"^convert/bmi-kr-", r"^키 (?P<cm>\d+cm) (?P<kg>\d+kg) BMI·기초대사량 계산기$", "BMI",
+         ("BMI·기초대사량 계산기 · 키 {cm} {kg}", "BMI·기초대사량 · 키 {cm} {kg}"),
+         "BMI 계산에 키 {cm}·몸무게 {kg} 조건", "BMI와 기초대사량, 권장 칼로리"),
+)
+
+
+def _has_batchim(ch: str) -> bool:
+    if "가" <= ch <= "힣":
+        return (ord(ch) - 0xAC00) % 28 != 0
+    return ch in "013678LMNRlmnr"  # 영·일·삼·육·칠·팔, 엘·엠·엔·알
+
+
+def josa(word: str, pair: str = "을를") -> str:
+    w = word.rstrip()
+    return w + (pair[0] if w and _has_batchim(w[-1]) else pair[1])
+
+
+def _slots(rule: Rule, m: re.Match) -> dict[str, str]:
+    s = {k: v for k, v in m.groupdict().items() if v is not None}
+    if "item" in s:
+        s["item"] = re.sub(r"\s*비급여$", "", s["item"]).strip()
+    if "region" in s:
+        toks = s["region"].split()
+        s["region2"] = " ".join(toks[-2:])
+        s["region1"] = toks[-1]
+    return s
+
+
+def core_of(rule: Rule, slots: dict[str, str]) -> str:
+    return rule.core.format(**slots)
+
+
+def match(rel: str, title: str) -> tuple[Rule, dict[str, str]] | None:
+    for rule in RULES:
+        if re.search(rule.rel, rel):
+            m = re.match(rule.title, title.strip())
+            if m:
+                return rule, _slots(rule, m)
+            return None
+    return None
+
+
+def core_in_front(text: str, core: str, span: int = CORE_TITLE_SPAN) -> bool:
+    i = text.find(core)
+    return i >= 0 and i + len(core) <= span
+
+
+def build_title(rule: Rule, slots: dict[str, str]) -> str | None:
+    core = core_of(rule, slots)
+    for cand in rule.titles:
+        t = cand.format(**slots)
+        if len(t) <= TITLE_MAX_KO and core_in_front(t, core) and t.count("(") <= 1:
+            return t
+    return None
+
+
+def build_description(rule: Rule, slots: dict[str, str], as_of: str) -> str | None:
+    if rule.desc_list:
+        first = rule.desc_list.format(**slots)
+    elif rule.desc_input:
+        first = f"{josa(rule.desc_input.format(**slots))} 넣으면 {josa(rule.desc_result.format(**slots))} 계산해요."
+    else:
+        return None
+    d = f"{first} {rule.org} {as_of} 기준." if (rule.org and as_of) else first
+    if len(d) > DESC_MAX_KO:
+        d = first
+    if len(d) > DESC_MAX_KO or not core_in_front(d, core_of(rule, slots), CORE_DESC_SPAN):
+        return None
+    return d
+
+
+def apply(rel: str, title: str, description: str, as_of: str) -> tuple[str, str, str | None]:
+    """(title, description, rule name or None) for a KO tool page; unmatched pages pass through."""
+    hit = match(rel, title)
+    if not hit:
+        return title, description, None
+    rule, slots = hit
+    new_t = build_title(rule, slots)
+    new_d = build_description(rule, slots, as_of)
+    if new_t is None:
+        return title, description, None
+    return new_t, (new_d or description), rule.name

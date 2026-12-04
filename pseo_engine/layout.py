@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from pseo_engine import taxonomy
+from pseo_engine import serp, taxonomy
 
 BRAND = "핀툴랩"
 # P-21: ?v= per shipped asset = first 10 hex of that file's own sha256 (set by generator._write_assets)
@@ -553,6 +553,23 @@ def en_next(rel: str, n: int = 3) -> list[tuple[str, str]]:
     return picks
 
 
+SITE_VERIFICATION_ENV: tuple[tuple[str, str], ...] = (
+    ("NAVER_SITE_VERIFICATION", "naver-site-verification"),
+    ("DAUM_SITE_VERIFICATION", "daum-site-verification"),
+)
+
+
+def site_verification_meta(environ: Any = None) -> str:
+    """R-17: Naver/Daum ownership metas only when their env value is set (blank -> nothing)."""
+    env = os.environ if environ is None else environ
+    out = ""
+    for env_name, meta in SITE_VERIFICATION_ENV:
+        val = str(env.get(env_name, "") or "").strip()
+        if val:
+            out += f'<meta name="{meta}" content="{_esc(val)}">'
+    return out
+
+
 def render_page(
     cfg: Any,
     *,
@@ -581,6 +598,9 @@ def render_page(
     reviewed = reviews.get(cat["slug"] if cat else "default", reviews.get("default", "2026-12-03"))
     as_of = as_of or reviews.get("as_of", reviewed)
 
+    if lang == "ko" and hub_slug is None:
+        # R-15: KO tool pages take the SERP template (core expression in the first 15 chars)
+        title, description, _rule = serp.apply(rel, title, description, as_of)
     page_title = serp_title(title, lang)
     page_desc = serp_description(description, lang)
     body = body_html
@@ -643,11 +663,7 @@ def render_page(
             f"gtag('js',new Date());gtag('config','{gid}');</script>"
             f'<script async src="https://www.googletagmanager.com/gtag/js?id={gid}"></script>'
         )
-    site_verif = ""
-    for env_name, meta in (("NAVER_SITE_VERIFICATION", "naver-site-verification"), ("DAUM_SITE_VERIFICATION", "daum-site-verification")):
-        val = os.environ.get(env_name, "").strip()
-        if val:
-            site_verif += f'<meta name="{meta}" content="{_esc(val)}">'
+    site_verif = site_verification_meta()
     page_type = "hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool")
     widget_js = widget_scripts(body, asset_prefix)
     og_image = og_image_meta(cfg, cat["slug"] if (cat and lang == "ko") else ("home" if lang == "ko" else ""))
