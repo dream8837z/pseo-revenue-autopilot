@@ -74,14 +74,16 @@ EXTRA_WIDGET_JS = """
       return 0;
     }
     function update() {
+      // F-11: the fields carry data-kind, so calc.js validates them, puts the error under the input and shows
+      // '\u2014' when one is invalid. Nothing is substituted here: an empty or 0 dependents field is not read as 1.
       function num(el) { return Number(String(el.value).replace(/[^0-9]/g, '')) || 0; }
       var t = num(sEl);
       var pre = num(pEl);
-      var dep = Math.max(1, num(dEl) || 1);
+      var dep = num(dEl);
       var pa = num(aEl);
       var out = root.querySelector('[data-out="refund"]');
       var det = root.querySelector('[data-out="determined"]');
-      if (!t || !pEl.value) { out.textContent = '\u2014'; det.textContent = '\u2014'; return; }
+      if (!t || pEl.value === '' || dep < 1 || aEl.value === '') { out.textContent = '\u2014'; det.textContent = '\u2014'; return; }
       var m = t / 12;
       var social = 12 * (Math.min(m, R.npCap) * R.npRate + m * R.hiRate * (1 + R.ltcRate) + m * R.eiRate);
       var base = Math.max(0, Math.floor(t - eid(t) - dep * R.basic - social));

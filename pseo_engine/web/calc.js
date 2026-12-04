@@ -141,6 +141,8 @@
     if (v === '' || !isFinite(Number(v))) return ko ? '숫자를 입력해 주세요.' : 'Enter a number.';
     if (kind === 'money' && el.hasAttribute('data-zero-ok') && Number(v) < 0) return ko ? '0 이상의 금액을 입력해 주세요.' : 'Enter an amount of 0 or more.';
     if (kind === 'money' && !el.hasAttribute('data-zero-ok') && Number(v) <= 0) return ko ? '0보다 큰 금액을 입력해 주세요.' : 'Enter an amount greater than 0.';
+    var min = el.getAttribute('data-min');
+    if (kind === 'count' && min !== null && Number(v) < Number(min)) return ko ? min + ' 이상의 숫자를 입력해 주세요.' : 'Enter a number of ' + min + ' or more.';
     return '';
   }
   function validatePeriod(el, ko) {

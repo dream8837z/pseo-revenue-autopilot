@@ -59,6 +59,20 @@ class TestStatic(unittest.TestCase):
         self.assertRegex(sal, r'<input[^>]*data-zero-ok[^>]*name="nontax"')
         self.assertNotRegex(sal, r'<input[^>]*data-zero-ok[^>]*name="salary"')
 
+    def test_f11_year_end_fields_are_typed(self) -> None:
+        page = self.page("salary/year-end-refund.html")
+        sec = re.search(r'<section\b[^>]*data-widget="year-end-refund".*?</section>', page, re.S).group(0)
+        inputs = re.findall(r"<input\b[^>]*>", sec)
+        self.assertEqual(len(inputs), 4)
+        for tag in inputs:
+            self.assertIn("data-kind=", tag)
+        self.assertRegex(sec, r'<input[^>]*data-kind="count"[^>]*data-min="1"[^>]*name="dependents"')
+        self.assertRegex(sec, r'<input[^>]*data-zero-ok[^>]*name="pension_account"')
+        self.assertNotRegex(sec, r'<input[^>]*data-zero-ok[^>]*name="total_salary"')
+        js = "".join(p.read_text(encoding="utf-8") for p in (self.dist / "assets").glob("*.js"))
+        self.assertIn('[data-widget="year-end-refund"]', js)
+        self.assertNotIn("num(dEl) || 1", js)  # no silent 1 for an empty dependents field
+
     def test_f04_peek_css_is_tokens_only_and_out_of_flow(self) -> None:
         css = (self.dist / "assets" / "style.css").read_text(encoding="utf-8")
         rules = " ".join(re.findall(r"\.result-peek[^{]*\{[^}]*\}", css))
@@ -70,7 +84,7 @@ class TestStatic(unittest.TestCase):
 
 
 def _widget_pages(dist: Path) -> dict[str, str]:
-    """One built page per calculator widget that has typed fields."""
+    """One built page per calculator widget that has typed fields (the year-end refund widget included)."""
     out: dict[str, str] = {}
     for p in sorted(dist.rglob("*.html")):
         text = p.read_text(encoding="utf-8")
@@ -90,6 +104,7 @@ class TestBrowser(unittest.TestCase):
     def test_f11_every_widget_shows_dash_and_error_under_its_input(self) -> None:
         pages = _widget_pages(self.dist)
         self.assertGreaterEqual(len(pages), 20)
+        self.assertIn("year-end-refund", pages)
         out = run_node(
             """const res = {};
             for (const [name, path] of Object.entries(cfg.pages)) {
@@ -118,6 +133,42 @@ class TestBrowser(unittest.TestCase):
         for name, r in out.items():
             self.assertGreater(r["fields"], 0, name)
             self.assertEqual(r["bad"], [], name)
+
+    def test_f11_year_end_dependents_never_substituted(self) -> None:
+        out = run_node(
+            """await page.goto(cfg.url, {waitUntil: 'load'});
+            const r = '[data-widget="year-end-refund"]';
+            const state = () => page.evaluate(r => {
+              const el = document.getElementById('ye-dep'), err = document.getElementById('ye-dep-err');
+              return {outs: [...document.querySelectorAll(r + ' [data-out]')].map(o => o.textContent.trim()),
+                err: err && err.textContent.trim(), next: el.nextElementSibling && el.nextElementSibling.id,
+                desc: el.getAttribute('aria-describedby') || '', inv: el.getAttribute('aria-invalid')};
+            }, r);
+            await page.fill('#ye-salary', '50000000');
+            await page.fill('#ye-prepaid', '3000000');
+            const res = {};
+            for (const v of ['', '0', '2']) {
+              await page.fill('#ye-dep', v);
+              await page.press('#ye-dep', 'Enter');
+              await page.locator('#ye-dep').blur();
+              await page.waitForTimeout(50);
+              res[v === '' ? 'empty' : v] = await state();
+            }
+            return res;""",
+            {"url": self.base + BP + "salary/year-end-refund.html"},
+        )
+        for key in ("empty", "0"):
+            s = out[key]
+            self.assertEqual(s["outs"], ["\u2014", "\u2014"], key)
+            self.assertTrue(s["err"], key)
+            self.assertEqual(s["next"], "ye-dep-err", key)
+            self.assertIn("ye-dep-err", s["desc"].split(), key)
+            self.assertEqual(s["inv"], "true", key)
+        ok = out["2"]
+        self.assertIsNone(ok["err"])
+        self.assertIsNone(ok["inv"])
+        self.assertRegex(ok["outs"][0], r"^[0-9,]+원$")
+        self.assertRegex(ok["outs"][1], r"^(환급|추가 납부) 예상 [0-9,]+원$")
 
     def test_f11_zero_is_fine_where_zero_is_an_answer(self) -> None:
         sal = BP + "salary/" + sorted(p.name for p in (self.dist / "salary").glob("salary-*man.html"))[0]
