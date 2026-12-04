@@ -165,6 +165,27 @@ PUBLIC_HUBS_JS = """
 })();
 """
 
+# 청약가점 법정 구간(주택공급에 관한 규칙 별표1): (라벨, 점수). 합계 최대 32 + 35 + 17 = 84점.
+CHEONGYAK_HOMELESS_BANDS: list[tuple[str, int]] = (
+    [("유주택자 또는 30세 미만 미혼 (0점)", 0), ("1년 미만 (2점)", 2)]
+    + [(f"{y}~{y + 1}년 미만 ({2 * y + 2}점)", 2 * y + 2) for y in range(1, 15)]
+    + [("15년 이상 (32점)", 32)]
+)
+CHEONGYAK_DEPENDENT_BANDS: list[tuple[str, int]] = [(f"{n}명 ({5 * n + 5}점)", 5 * n + 5) for n in range(6)] + [
+    ("6명 이상 (35점)", 35)
+]
+CHEONGYAK_ACCOUNT_BANDS: list[tuple[str, int]] = (
+    [("6개월 미만 (1점)", 1), ("6개월~1년 미만 (2점)", 2)]
+    + [(f"{y}~{y + 1}년 미만 ({y + 2}점)", y + 2) for y in range(1, 15)]
+    + [("15년 이상 (17점)", 17)]
+)
+
+
+def _band_options(bands: list[tuple[str, int]], selected: int) -> str:
+    return "".join(
+        f'<option value="{v}"{" selected" if v == selected else ""}>{label}</option>' for label, v in bands
+    )
+
 
 def _http_get_text(url: str, timeout: int = 10) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; pSEO-Autopilot/2.0)"})
@@ -504,13 +525,13 @@ def generate_public_hub_pages(
   <h2>84점 만점 청약가점 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>무주택기간 (최대 32점)</label>
-      <select name="homeless"><option value="2">1년 미만 (2점)</option><option value="10">4~5년 (10점)</option><option value="16" selected>7~8년 (16점)</option><option value="22">10~11년 (22점)</option><option value="32">15년 이상 (32점)</option></select>
+      <select name="homeless">{_band_options(CHEONGYAK_HOMELESS_BANDS, 16)}</select>
     </div>
     <div class="field"><label>부양가족 수 (최대 35점)</label>
-      <select name="dependents"><option value="5">0명 (5점)</option><option value="10">1명 (10점)</option><option value="15" selected>2명 (15점)</option><option value="20">3명 (20점)</option><option value="25">4명 (25점)</option><option value="35">6명 이상 (35점)</option></select>
+      <select name="dependents">{_band_options(CHEONGYAK_DEPENDENT_BANDS, 15)}</select>
     </div>
     <div class="field"><label>청약통장 가입기간 (최대 17점)</label>
-      <select name="account"><option value="4">2~3년 (4점)</option><option value="8">6~7년 (8점)</option><option value="12" selected>10~11년 (12점)</option><option value="17">15년 이상 (17점)</option></select>
+      <select name="account">{_band_options(CHEONGYAK_ACCOUNT_BANDS, 12)}</select>
     </div>
   </div>
   <div class="result-strip">

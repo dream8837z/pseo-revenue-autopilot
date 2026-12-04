@@ -25,6 +25,9 @@ _CANON_RE = re.compile(r'<link rel="canonical" href="([^"]*)">')
 esc = lambda s: html.escape(str(s), quote=True)  # noqa: E731
 
 GROUP_ALL_MAX = 12
+# F-08: directories whose pages are distinct tools, not parameter presets. A page there that R-01 folds into
+# the directory representative (foreign canonical, still robots index) stays findable in search.
+SEARCH_DISTINCT_DIRS = {"tools"}
 REP_CARDS_MAX = 6
 
 INTROS: dict[str, str] = {
@@ -83,6 +86,7 @@ class Tool:
     slug: str
     group: str
     lang: str = "ko"
+    noindex: bool = False
 
 
 def scan_tools(dist: Path, site_url: str) -> list[Tool]:
@@ -104,7 +108,8 @@ def scan_tools(dist: Path, site_url: str) -> list[Tool]:
         url = f"{base}/{rel}"
         status = "index" if "noindex" not in robots and html.unescape(canon) == url else "variant"
         lang = ((_LANG_RE.search(text) or [None, "ko"])[1] or "ko").lower()
-        tools.append(Tool(rel, url, f"{bp}/{rel}", title, status, cat["slug"], taxonomy.subgroup_for_rel(rel), lang))
+        tools.append(Tool(rel, url, f"{bp}/{rel}", title, status, cat["slug"], taxonomy.subgroup_for_rel(rel), lang,
+                          "noindex" in robots))
     return tools
 
 
@@ -154,42 +159,6 @@ def _phrase(title: str, limit: int) -> str:
     return best or t
 
 
-def _is_index(text: str, rel: str) -> bool:
-    robots = (_ROBOTS_RE.search(text) or [None, ""])[1]
-    canon = html.unescape((_CANON_RE.search(text) or [None, ""])[1])
-    return "noindex" not in robots and canon.endswith("/" + rel)
-
-
-def _english_entry(dist: Path, prefix: str, preferred: str) -> str | None:
-    """The family's preferred entry page when it is an index page, else the first English index page of it."""
-    cands = [preferred] + sorted(
-        p.relative_to(dist).as_posix() for p in dist.rglob("*.html") if p.relative_to(dist).as_posix().startswith(prefix)
-    )
-    for rel in cands:
-        f = dist / rel
-        if f.exists():
-            text = f.read_text(encoding="utf-8")
-            if '<html lang="en"' in text and _is_index(text, rel):
-                return rel
-    return None
-
-
-def _english_section(bp: str, dist: Path) -> str:
-    """P-10 / L-16: one link per English family (layout.EN_FAMILIES) whose entry page exists."""
-    items = ""
-    for pre, label, path in layout.EN_FAMILIES:
-        entry = _english_entry(dist, pre, path)
-        if entry:
-            items += f'<li><a href="{esc(bp)}/{esc(entry)}">{esc(label)}</a></li>'
-
-    if not items:
-        return ""
-    return (
-        '<section class="cat-section" aria-labelledby="h-en"><h2 id="h-en">영문 계산기</h2>'
-        f'<ul class="tool-list" lang="en">{items}</ul></section>'
-    )
-
-
 def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False) -> str:
     bp = layout.base_path(cfg.site_url)
     cards = []
@@ -219,7 +188,7 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         + _search_box(bp, f"{bp}/search-index.json", "home-q")
         + '<div class="card-grid card-grid--compact card-list home-cats">' + "".join(cards) + "</div>"
         + "".join(sections)
-        + _english_section(bp, dist)
+        # F-12 / plan 5.1: English pages are not linked from the KO home (their URLs stay)
     )
     ld = [
         {"@context": "https://schema.org", "@type": "CollectionPage", "name": "카테고리별 계산기", "url": f"{cfg.site_url}/"},
@@ -335,7 +304,8 @@ def search_rows(tools: list[Tool], bp: str) -> list[dict]:
     for c in taxonomy.CATEGORIES:
         rows.append({"t": f"{c['h1']} 계산기", "u": f"{bp}/category/{c['slug']}/", "c": c["nav_label"], "site": "pseo", "lang": "ko"})
     for t in _ordered(tools):
-        if t.status != "index":
+        distinct = t.rel.split("/", 1)[0] in SEARCH_DISTINCT_DIRS and not t.noindex
+        if t.status != "index" and not distinct:
             continue
         rows.append(
             {"t": _short(t.title, 30), "u": t.path, "c": taxonomy.BY_SLUG[t.slug]["nav_label"], "site": "pseo", "lang": t.lang}

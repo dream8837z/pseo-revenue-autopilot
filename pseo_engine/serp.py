@@ -125,7 +125,7 @@ ORG_EXEMPT: frozenset[str] = frozenset({"dca", "avg", "area"})
 
 # Plan R-15 category template -> the fixed wording each rule keeps, and why it may be shortened.
 PLAN_WORDING: dict[str, str] = {
-    "deposit": "정기예금 이자 계산 · 세후 금액",  # savings: {금액} 정기예금 이자 계산 · 세후 금액
+    "deposit": "이자 계산",  # savings: {금액} 정기예금 이자 계산 · 세후 금액 ({기간} sits before 이자 계산)
     "loan": "이자 계산기 · 원리금균등",  # loan: 대출 이자 계산기 · 원리금균등·원금균등
     "salary": "연봉 실수령액 계산기",  # salary-tax: {연도} 연봉 실수령액 계산기
     "apt": "아파트 실거래가·전세가율",  # realestate: {지역} 아파트 실거래가·전세가율
@@ -133,13 +133,15 @@ PLAN_WORDING: dict[str, str] = {
     "startup": "창업 지원 정리",
     "pension": "국민연금 계산기 · 월 수령액",  # life: {도구} 계산기 · {핵심 결과}
     "customs": "관부가세 계산기 · ",
-    "jw": "전월세 계산기 · 월세",
+    "jw": "계산기 · ",  # {도구} = '전월세 전환' or '전월세', {핵심 결과} = '적정 월세' or '월세'
     "auto": "자동차 할부 계산기 · 월",
     "medical": "비급여 계산기",
     "area": "평 ↔ ㎡ 변환 계산기",  # convert-tools: 평 ↔ ㎡ 변환 계산기
 }
 DEVIATIONS: dict[str, str] = {
-    "deposit": "{기간} added: 12 deposit pages differ by amount and term only",
+    "deposit": "{기간} added: 12 deposit pages differ by amount and term only, so it splits the plan wording "
+               "('{금액} 정기예금 {기간} 이자 계산'); '· 세후 금액' is dropped when the first candidate passes "
+               "30 chars, i.e. a comma amount ('1,000만 원 정기예금 12개월 이자 계산 · 세후 금액' = 32)",
     "loan": "'대출' is the product slot ({kind}); '·원금균등' dropped when {amt} {term} (needed for unique "
             "titles) would pass 30 chars",
     "subsidy": "plan joins 정부지원금 and 창업 지원 in one hub title; with {region} {who} it passes 30, so "

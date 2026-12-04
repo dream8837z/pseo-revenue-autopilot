@@ -74,8 +74,23 @@
     if (hasMan || (i >= 0 && /[천백십]/.test(rest))) v *= 1e4;
     return total + v;
   }
-  function normalize(s, kind) {
-    s = halfWidth(String(s == null ? '' : s)).replace(/[,\s원%$]/g, '').replace(/USD/gi, '');
+  function clean(s) { return halfWidth(String(s == null ? '' : s)).replace(/[,\s원%$]/g, '').replace(/USD/gi, ''); }
+  // F-01: a period field reads '30년' as 360 (data-unit="month") and '18개월' as 1.5 (data-unit="year").
+  // Anything else returns null: the text stays as typed and validate() reports it (never silently stripped).
+  var PERIOD_Y = /^(\d+(?:\.\d+)?)(?:년|y|yrs?|years?)(?:(\d+)(?:개월|달|m|mos?|months?))?$/i;
+  var PERIOD_M = /^(\d+(?:\.\d+)?)(?:개월|달|m|mos?|months?)$/i;
+  function parsePeriod(s, unit) {
+    if (s === '' || /^(\d+\.?\d*|\.\d+)$/.test(s)) return s;
+    var m = PERIOD_Y.exec(s), months;
+    if (m) months = parseFloat(m[1]) * 12 + (m[2] ? parseFloat(m[2]) : 0);
+    else if ((m = PERIOD_M.exec(s))) months = parseFloat(m[1]);
+    else return null;
+    var v = unit === 'year' ? months / 12 : months;
+    return String(Math.round(v * 100) / 100);
+  }
+  function normalize(s, kind, unit) {
+    s = clean(s);
+    if (kind === 'period') { var p = parsePeriod(s, unit); return p === null ? '' : p; }
     if (/[억만천백십]/.test(s)) { var n = koNum(s); return isFinite(n) ? String(Math.round(n * 100) / 100) : ''; }
     if (kind === 'rate') {
       s = s.replace(/[^0-9.]/g, '');
@@ -89,6 +104,11 @@
     if (kind !== 'money' || v === '') return v;
     var parts = v.split('.');
     return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts.length > 1 ? '.' + parts[1] : '');
+  }
+  // what the field shows: formatted value, or the raw text when a period cannot be read (validate() explains)
+  function display(v, kind, unit) {
+    if (kind === 'period' && parsePeriod(clean(v), unit) === null) return String(v);
+    return format(normalize(v, kind, unit), kind);
   }
   function digitsRight(s, pos) { return s.slice(pos).replace(/[^0-9.]/g, '').length; }
   function caretFor(s, n) {
@@ -114,22 +134,41 @@
   }
   function validate(el) {
     var kind = el.getAttribute('data-kind'), v = el.value, ko = doc.documentElement.lang !== 'en';
+    if (kind === 'period') return validatePeriod(el, ko);
     if (v === '' || !isFinite(Number(v))) return ko ? '숫자를 입력해 주세요.' : 'Enter a number.';
     if (kind === 'money' && Number(v) <= 0) return ko ? '0보다 큰 금액을 입력해 주세요.' : 'Enter an amount greater than 0.';
     return '';
   }
+  function validatePeriod(el, ko) {
+    var unit = el.getAttribute('data-unit') === 'year' ? 'year' : 'month', raw = clean(rawGet(el));
+    if (raw === '') return ko ? '숫자를 입력해 주세요.' : 'Enter a number.';
+    var p = parsePeriod(raw, unit);
+    if (p === null || !isFinite(Number(p))) {
+      if (!ko) return unit === 'month' ? 'Enter the term in months, like 360, or in years, like 30y.' : 'Enter the term in years, like 10, or in months, like 18m.';
+      return unit === 'month' ? "기간은 360처럼 개월 수로, 또는 '30년'처럼 입력해 주세요." : "기간은 10처럼 년 수로, 또는 '18개월'처럼 입력해 주세요.";
+    }
+    var n = Number(p), lo = el.getAttribute('data-min'), hi = el.getAttribute('data-max');
+    if ((lo !== null && n < Number(lo)) || (hi !== null && n > Number(hi))) {
+      var a = lo === null ? 0 : Number(lo), b = hi === null ? '' : Number(hi);
+      if (!ko) return 'Enter a term between ' + a + ' and ' + b + (unit === 'month' ? ' months.' : ' years.');
+      return a + '~' + b + (unit === 'month' ? '개월' : '년') + ' 사이로 입력해 주세요.';
+    }
+    return '';
+  }
   var fields = doc.querySelectorAll('input[data-kind]');
   Array.prototype.forEach.call(fields, function (el) {
-    var kind = el.getAttribute('data-kind');
+    var kind = el.getAttribute('data-kind'), unit = el.getAttribute('data-unit');
     Object.defineProperty(el, 'value', {
       configurable: true,
-      get: function () { return normalize(rawGet(this), kind); },
-      set: function (v) { rawSet(this, format(normalize(v, kind), kind)); }
+      get: function () { return normalize(rawGet(this), kind, unit); },
+      set: function (v) { rawSet(this, display(v, kind, unit)); }
     });
-    rawSet(el, format(normalize(rawGet(el), kind), kind));
-    el.addEventListener('blur', function () { setError(el, validate(el)); });
+    rawSet(el, display(rawGet(el), kind, unit));
+    // a period typed with words ('30년 6개월') is shown in the field's unit once the user is done with it
+    function settle() { if (kind === 'period' && rawGet(el) !== display(rawGet(el), kind, unit)) rawSet(el, display(rawGet(el), kind, unit)); }
+    el.addEventListener('blur', function () { settle(); setError(el, validate(el)); });
     el.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); setError(el, validate(el)); el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (e.key === 'Enter') { e.preventDefault(); settle(); setError(el, validate(el)); el.dispatchEvent(new Event('input', { bubbles: true })); }
     });
     el.addEventListener('paste', function (e) {
       var t = (e.clipboardData || window.clipboardData);
@@ -144,7 +183,10 @@
     var el = e.target;
     if (!el || !el.hasAttribute || !el.hasAttribute('data-kind')) return;
     var kind = el.getAttribute('data-kind'), shown = rawGet(el), pos = el.selectionStart == null ? shown.length : el.selectionStart;
-    var right = digitsRight(shown, pos), next = format(normalize(shown, kind), kind);
+    var right = digitsRight(shown, pos), next = display(shown, kind, el.getAttribute('data-unit'));
+    // F-01: while a period is being typed with words (IME '년', '30년 6개월') the text is left alone;
+    // the widget already reads the parsed value, and blur/Enter rewrite it in the field's unit
+    if (kind === 'period' && /[^0-9.]/.test(clean(shown))) next = shown;
     if (next !== shown) {
       rawSet(el, next);
       var c = caretFor(next, right);

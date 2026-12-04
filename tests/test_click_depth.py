@@ -59,16 +59,31 @@ class TestClickDepth(unittest.TestCase):
     def _index_pages(self) -> list[str]:
         return [r for r, p in self.pages.items() if p["index"]]
 
-    def test_home_reaches_every_index_page_in_two_clicks(self) -> None:
-        depth = {"index.html": 0}
-        queue = ["index.html"]
+    def _depths(self, starts: list[str]) -> dict[str, int]:
+        depth = {s: 0 for s in starts}
+        queue = list(starts)
         while queue:
             cur = queue.pop(0)
             for nxt in self.pages[cur]["links"]:
                 if nxt in self.pages and nxt not in depth:
                     depth[nxt] = depth[cur] + 1
                     queue.append(nxt)
-        far = [r for r in self._index_pages() if depth.get(r, 99) > 2]
+        return depth
+
+    def _english(self, rel: str) -> bool:
+        return '<html lang="en"' in self.pages[rel]["text"]
+
+    def test_home_reaches_every_index_page_in_two_clicks(self) -> None:
+        # Korean index pages: <= 2 clicks from the calculator home (L-16)
+        depth = self._depths(["index.html"])
+        far = [r for r in self._index_pages() if not self._english(r) and depth.get(r, 99) > 2]
+        self.assertEqual(far, [])
+
+    def test_english_pages_reached_from_family_entries(self) -> None:
+        # plan 5.1 / F-12: English pages are off the KO home; each is <= 2 clicks from an English family entry
+        entries = [path for _pre, _l, path in layout.EN_FAMILIES if path in self.pages]
+        depth = self._depths(entries)
+        far = [r for r in self._index_pages() if self._english(r) and depth.get(r, 99) > 2]
         self.assertEqual(far, [])
 
     def test_inbound_links(self) -> None:
@@ -105,17 +120,15 @@ class TestClickDepth(unittest.TestCase):
             checked += 1
         self.assertGreater(checked, 100)
 
-    def test_home_lists_english_families(self) -> None:
+    def test_home_lists_no_english_pages(self) -> None:
+        # plan 5.1 / F-12: no '영문 계산기' section on the KO calculator home (the English URLs stay)
         home = self.pages["index.html"]["text"]
-        section = re.search(r'<section class="cat-section" aria-labelledby="h-en">.*?</section>', home, re.S)
-        self.assertIsNotNone(section)
-        self.assertIn('lang="en"', section.group(0))
-        hrefs = [h[len(self.bp):] for h in re.findall(r'href="([^"]+)"', section.group(0))]
-        for href in hrefs:
-            self.assertTrue(self.pages[href]["index"], href)
-        for pre, _label, _path in layout.EN_FAMILIES:
-            has_index = any(r.startswith(pre) and p["index"] and '<html lang="en"' in p["text"] for r, p in self.pages.items())
-            self.assertEqual(has_index, any(h.startswith(pre) for h in hrefs), pre)
+        self.assertNotIn('aria-labelledby="h-en"', home)
+        self.assertNotIn("영문 계산기", home)
+        english = [l for l in self.pages["index.html"]["links"] if l in self.pages and self._english(l)]
+        self.assertEqual(english, [])
+        for _pre, _label, path in layout.EN_FAMILIES:
+            self.assertIn(path, self.pages)
 
 
 if __name__ == "__main__":

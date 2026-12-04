@@ -115,18 +115,27 @@ TOOLS_JS = """
     var inp = root.querySelector('[name="input"]');
     var out = root.querySelector('[name="output"]');
     var st = root.querySelector('[data-out="status"]');
+    var ko = document.documentElement.lang !== 'en';
+    function fail(e) {
+      // F-05: never leave an earlier result behind an error (copy would take stale output)
+      out.value = '';
+      if (!ko) { st.textContent = 'Invalid JSON: ' + e.message; return; }
+      var lc = /line (\\d+) column (\\d+)/.exec(e.message), pos = /position (\\d+)/.exec(e.message);
+      var where = lc ? lc[1] + '번째 줄 ' + lc[2] + '번째 글자 근처에서 ' : (pos ? (Number(pos[1]) + 1) + '번째 글자 근처에서 ' : '');
+      st.textContent = 'JSON 형식이 맞지 않아요. ' + where + '쉼표와 큰따옴표를 확인해 주세요.';
+    }
     root.querySelector('[data-action="format"]').addEventListener('click', function () {
       try {
         var obj = JSON.parse(inp.value);
         out.value = JSON.stringify(obj, null, 2);
-        st.textContent = 'Valid JSON (' + out.value.length + ' chars)';
-      } catch (e) { st.textContent = 'Invalid JSON: ' + e.message; }
+        st.textContent = ko ? '완료: 올바른 JSON이에요(' + out.value.length + '자).' : 'Valid JSON (' + out.value.length + ' chars)';
+      } catch (e) { fail(e); }
     });
     root.querySelector('[data-action="minify"]').addEventListener('click', function () {
       try {
         out.value = JSON.stringify(JSON.parse(inp.value));
-        st.textContent = 'Minified (' + out.value.length + ' chars)';
-      } catch (e) { st.textContent = 'Invalid JSON: ' + e.message; }
+        st.textContent = ko ? '완료: 한 줄로 압축했어요(' + out.value.length + '자).' : 'Minified (' + out.value.length + ' chars)';
+      } catch (e) { fail(e); }
     });
     root.querySelector('[data-action="copy"]').addEventListener('click', function (ev) {
       copyText(out.value, ev.target);
@@ -403,8 +412,8 @@ def _tool_specs() -> list[ToolSpec]:
             en_desc="Beautify, validate, and minify JSON payloads instantly inside your browser with zero server logging.",
             en_guide="Format messy API responses into clean 2-space indented JSON, detect syntax errors immediately, or minify JSON for production configs—all locally without transmitting sensitive tokens or payloads.",
             en_faqs=[("Does this tool log my JSON?", "Never. All parsing happens locally via JavaScript JSON.parse."), ("Can I minify formatted JSON?", "Yes, click Minify to strip all whitespace into a compact single line.")],
-            ui_html_kr="""<div class="field"><label>JSON 입력</label><textarea name="input" rows="6" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;">{"service":"moneypinlab","status":"ok","items":[1,2,3]}</textarea></div><div style="margin:12px 0;"><button class="btn-cta" type="button" data-action="format">정렬 (Format)</button> <button class="btn-cta" type="button" data-action="minify" style="background:#334155;">압축 (Minify)</button> <button class="btn-cta" type="button" data-action="copy" style="background:#2563eb;">복사</button></div><p data-out="status" style="font-weight:700;"></p><div class="field"><label>결과</label><textarea name="output" rows="6" readonly style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;"></textarea></div>""",
-            ui_html_en="""<div class="field"><label>Input JSON</label><textarea name="input" rows="6" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;">{"service":"moneypinlab","status":"ok","items":[1,2,3]}</textarea></div><div style="margin:12px 0;"><button class="btn-cta" type="button" data-action="format">Format</button> <button class="btn-cta" type="button" data-action="minify" style="background:#334155;">Minify</button> <button class="btn-cta" type="button" data-action="copy" style="background:#2563eb;">Copy</button></div><p data-out="status" style="font-weight:700;"></p><div class="field"><label>Output</label><textarea name="output" rows="6" readonly style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;"></textarea></div>""",
+            ui_html_kr="""<div class="field"><label>JSON 입력</label><textarea name="input" rows="6" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;">{"service":"moneypinlab","status":"ok","items":[1,2,3]}</textarea></div><div style="margin:12px 0;"><button class="btn btn-primary" type="button" data-action="format">정렬 (Format)</button> <button class="btn btn-secondary" type="button" data-action="minify">압축 (Minify)</button> <button class="btn btn-secondary" type="button" data-action="copy">복사</button></div><p data-out="status" style="font-weight:700;"></p><div class="field"><label>결과</label><textarea name="output" rows="6" readonly style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;"></textarea></div>""",
+            ui_html_en="""<div class="field"><label>Input JSON</label><textarea name="input" rows="6" style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;">{"service":"moneypinlab","status":"ok","items":[1,2,3]}</textarea></div><div style="margin:12px 0;"><button class="btn btn-primary" type="button" data-action="format">Format</button> <button class="btn btn-secondary" type="button" data-action="minify">Minify</button> <button class="btn btn-secondary" type="button" data-action="copy">Copy</button></div><p data-out="status" style="font-weight:700;"></p><div class="field"><label>Output</label><textarea name="output" rows="6" readonly style="width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;"></textarea></div>""",
         ),
         ToolSpec(
             slug="json-to-csv",

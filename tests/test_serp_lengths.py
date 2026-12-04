@@ -126,6 +126,26 @@ class TestSerpBuild(unittest.TestCase):
         self.assertEqual(t, "성남 분당구 아파트 실거래가·전세가율")
         self.assertTrue(d.endswith("기준.") and "국토교통부" in d)
 
+    def test_templated_titles_keep_plan_wording_or_deviation(self) -> None:
+        # R15-D2b: every templated title of a plan-category rule carries serp.PLAN_WORDING, or the
+        # rule's shortening is recorded in serp.DEVIATIONS
+        applied = {rel: a for rel, _d, a in self.trace if a}
+        checked: dict[str, int] = {}
+        bad = []
+        for rel, name in applied.items():
+            if name not in serp.PLAN_WORDING:
+                continue
+            t = self.pages[rel][0]
+            checked[name] = checked.get(name, 0) + 1
+            if serp.PLAN_WORDING[name] not in t and name not in serp.DEVIATIONS:
+                bad.append((rel, name, t))
+        self.assertEqual(bad, [])
+        self.assertEqual(set(checked), set(serp.PLAN_WORDING))
+        # the corrected wordings are real substrings of the built titles (no rule leans on DEVIATIONS here)
+        missing = [(rel, n, self.pages[rel][0]) for rel, n in applied.items()
+                   if n in serp.PLAN_WORDING and serp.PLAN_WORDING[n] not in self.pages[rel][0]]
+        self.assertEqual(missing, [])
+
     def test_titles_unique(self) -> None:
         seen: dict[str, str] = {}
         dups = []
@@ -153,6 +173,9 @@ class TestSerpUnits(unittest.TestCase):
         t, _d, _n = serp.apply("deposit/deposit-1000man-12m.html", "정기예금 1,000만 원 12개월 세후 이자 계산기", "x", "2026-12-03")
         self.assertEqual(t, "1,000만 원 정기예금 12개월 이자 계산")
         self.assertLessEqual(len(t), serp.TITLE_MAX_KO)
+        # R15-D2b: the dropped '· 세후 금액' is a recorded deviation, and the plan wording survives
+        self.assertIn(serp.PLAN_WORDING["deposit"], t)
+        self.assertIn("세후 금액", serp.DEVIATIONS["deposit"])
 
     def test_region_trimmed_to_keep_core(self) -> None:
         t, _d, _n = serp.apply("apt/yeongdeungpo.html", "2026 서울 영등포구 아파트 실거래가·전세가율", "x", "2026-12-03")

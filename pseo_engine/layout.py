@@ -84,6 +84,8 @@ CHIPS: dict[tuple[str, str], list[tuple[str, int]]] = {
     ("deposit-calc", "principal"): [("1천만", 10_000_000), ("5천만", 50_000_000), ("1억", 100_000_000)],
     ("saving-calc", "monthly"): [("30만", 300_000), ("50만", 500_000), ("100만", 1_000_000)],
     ("loan-calc", "principal"): [("1억", 100_000_000), ("3억", 300_000_000), ("5억", 500_000_000)],
+    # F-01: the term field is in months; year chips set 120/240/360 so '30년' is never read as 30 months
+    ("loan-calc", "months"): [("10년", 120), ("20년", 240), ("30년", 360)],
     ("salary-calc", "salary"): [("3천만", 30_000_000), ("5천만", 50_000_000), ("7천만", 70_000_000)],
 }
 
@@ -238,9 +240,19 @@ class _FieldRewriter:
         if tag == "input" and re.search(r'type="number"', attrs):
             kind = _field_kind(label_txt, attrs)
             mode = "decimal" if kind == "rate" else "numeric"
+            period = ""
+            if kind == "period":
+                # F-01: calc.js reads '30년' / '18개월' against the field's own unit and checks its range
+                unit = "month" if any(k in label_txt for k in ("개월", "Month")) else "year"
+                period = f' data-unit="{unit}"'
+                for bound in ("min", "max"):
+                    bm = re.search(rf'\s{bound}="([0-9.]+)"', attrs)
+                    if bm:
+                        period += f' data-{bound}="{bm.group(1)}"'
             attrs = re.sub(r'\s(type|step|min|max)="[^"]*"', "", attrs)
             attrs = (
-                f' type="text" inputmode="{mode}" enterkeyhint="done" autocomplete="off" data-kind="{kind}"' + attrs
+                f' type="text" inputmode="{mode}" enterkeyhint="done" autocomplete="off" data-kind="{kind}"{period}'
+                + attrs
             )
             main, unit = _unit_hint(label_txt)
             if unit:
@@ -523,9 +535,9 @@ NEXT_CALC: dict[str, list[tuple[str, str]]] = {
 }
 
 
-# P-10 (R-18, L-16): English calculator families. The home lists one entry page per family (each entry page
-# links all of its siblings, so every English index page is <= 2 clicks from the calculator home), and English
-# pages get 3 cross-family '다음에 계산해 볼 것' links in place of the Korean list.
+# P-10 (R-18, L-16): English calculator families. Plan 5.1 keeps them off the KO header and calculator home
+# (F-12); each entry page links all of its siblings, so every English index page is <= 2 clicks from its
+# family entry, and English pages get 3 cross-family '다음에 계산해 볼 것' links in place of the Korean list.
 EN_FAMILIES: list[tuple[str, str, str]] = [
     ("en/mortgage", "Mortgage payment calculator", "en/mortgage-1000k-15y.html"),
     ("en/compound", "Compound interest calculator", "en/compound-100k-1000m-15y.html"),
