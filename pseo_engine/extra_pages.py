@@ -367,7 +367,7 @@ def generate_extra_pages(
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in hub_links["realestate"] if hr != rel_path)
         faq_html, faq_ld = faq_section_fn([
             (f"{fmt_manwon_fn(p)} 아파트 중개보수 상한요율은 몇 %인가요?", f"매매가 기준 최대 {res['broker_rate_pct']}%({fmt_krw_fn(int(res['brokerage_fee_krw']))}, 부가세 별도) 이내에서 협의 가능합니다."),
-            ("생애최초 주택구입 취득세 감면 혜택은?", "요건을 충족하는 생애최초 주택 구입자는 최대 200만 원 한도로 취득세 감면 혜택을 받을 수 있습니다."),
+            ("생애최초 주택구입 취득세 감면 혜택은?", "지방세특례제한법 제36조의3에 따라 취득가액 12억 원 이하 주택을 생애최초로 사면 취득세를 최대 200만 원까지 감면받을 수 있습니다. 적용 기한과 세부 요건은 위택스나 관할 시·군·구청 안내에서 확인해 주세요."),
         ])
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#realestate-hub">부동산 취득세·복비</a> › {esc_fn(fmt_manwon_fn(p))} {h}주택</nav>

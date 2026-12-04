@@ -649,11 +649,16 @@ def generate_site(
         sel_ei = "selected" if default_repay == "equal_installment" else ""
         sel_ep = "selected" if default_repay == "equal_principal" else ""
         sel_bu = "selected" if default_repay == "bullet" else ""
+        lower_rate = max(rate - 0.5, 0.0)
+        res_lower = calculate_loan(amt, months, lower_rate, default_repay)
+        saved_krw = max(res.total_interest_krw - res_lower.total_interest_krw, 0)
+        repay_label = {"equal_installment": "원리금균등상환", "equal_principal": "원금균등상환", "bullet": "만기일시상환"}[default_repay]
         faq_html, faq_ld = _faq_section(
             [
                 (
                     f"{label} {_fmt_manwon(amt)} 금리가 0.5%p 낮아지면 얼마나 아낄 수 있나요?",
-                    "대출 금액과 기간이 길수록 0.5%p 금리 차이가 수백만~수천만 원의 총 이자 절감으로 이어집니다. 위 계산기에서 금리를 0.5%p 낮춰 즉시 확인해 보세요.",
+                    f"금융감독원 공시 최저금리 연 {rate:.2f}%를 연 {lower_rate:.2f}%로 낮춰 {yrs}년 {repay_label}으로 계산하면 "
+                    f"총 대출이자가 약 {_fmt_krw(int(round(saved_krw, -3)))} 줄어듭니다(예시 가정). 위 계산기에서 금리를 바꿔 직접 확인해 보세요.",
                 ),
                 (
                     "원리금균등과 원금균등 중 어떤 상환 방식이 유리한가요?",
