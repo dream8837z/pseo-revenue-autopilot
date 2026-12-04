@@ -48,6 +48,10 @@ REGION_DIRS = {"apt"}
 UNIQUE_BLOCK_DIRS = {"deposit", "loan", "salary", "apt"}
 OTHER_DIR_RATIO = 0.4
 OTHER_DIR_MIN = 3
+# Root legal copies superseded by the hub's /privacy.html and /about.html#disclaimer (every footer links
+# there, so these have inbound 0 and fail L-16). The URLs stay (plan 0.3); they are noindex,follow with a
+# self canonical (R-01: the hub pages share no 5-gram with them, so a foreign canonical is not allowed).
+SUPERSEDED_ROOT = {"privacy.html", "disclaimer.html"}
 
 _MAIN_RE = re.compile(r"<main\b[^>]*>(.*?)</main>", re.S | re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -168,7 +172,10 @@ def decide(
         if "/" in rel and not rel.startswith("category/"):
             by_dir.setdefault(rel.split("/", 1)[0], []).append(rel)
         else:
-            summary.decisions[rel] = PageDecision(rel, "", 0.0, "index", reason="root")
+            if rel in SUPERSEDED_ROOT:
+                summary.decisions[rel] = PageDecision(rel, "", 0.0, "noindex", reason="L-16 superseded by hub policy")
+            else:
+                summary.decisions[rel] = PageDecision(rel, "", 0.0, "index", reason="root")
     sh = {rel: shingles(main_text(h)) for rel, h in pages.items()}
     exempt = {
         rel for rel, (c, i) in (gsc or {}).items() if c >= GSC_MIN_CLICKS or i >= GSC_MIN_IMPRESSIONS

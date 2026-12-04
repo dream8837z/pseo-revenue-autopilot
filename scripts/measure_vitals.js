@@ -2,6 +2,8 @@
 // Usage: node scripts/measure_vitals.js --base http://127.0.0.1:8766 --runs 3 --out after.json PATH...
 // Mobile: 390x844, DSF 1, cache disabled, Lighthouse mobile throttle
 //   (latency 150 ms, down 209715 B/s, up 96000 B/s, CPU x4). Desktop: 1280x800, no throttle, 1 run.
+// Also: 1280 light with every <details> open, CLS median over --runs (L-13 <= 0.05), field details_open_1280_cls
+//   = max(load with details open, user clicks on each summary); scripted_toggle_cls in details_open_runs is informational.
 // Output rows follow the 2.1 schema: {path, transfer, first_party, third_party, third_party_hosts[], requests,
 //   render_blocking, lcp_ms, lcp_element, lcp_image_bytes, image_bytes_total, font_bytes, dom_nodes, cls, tbt_ms,
 //   inp_ms, height_390} with medians over runs plus per-run arrays.
@@ -87,6 +89,47 @@ async function one(browser, path, mobile, interact) {
     third_party_before_fcp: [...early3p], requests: n, image_bytes_total: img, font_bytes: font, lcp_image_bytes: lcpImg, inp_ms: inp });
 }
 
+// L-13: 1280 light, CLS in the "details open" state (no throttle, plan 9.4: the full-mode 1280 light load).
+// Judged value = load_open_cls: the page loads with the HTML rewritten to <details open>.
+// Reported too: click_cls (each <summary> clicked like a user; shifts within 500 ms of input are excluded by
+// the CLS definition) and scripted_toggle_cls (d.open = true from script, so every shift of the content below
+// counts; a worst case that no real visitor produces, informational only).
+async function detailsOpen(browser, path) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' });
+  await ctx.addInitScript(INIT);
+  const page = await ctx.newPage();
+  await page.route(opt.base + path, async route => {
+    const r = await route.fetch(); const body = (await r.text()).replace(/<details(?![^>]*\sopen)/g, '<details open');
+    await route.fulfill({ response: r, body });
+  });
+  await page.goto(opt.base + path, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(1000);
+  const a = await page.evaluate(() => ({ cls: +window.__v.cls.toFixed(4), n: document.querySelectorAll('details').length,
+    open: document.querySelectorAll('details[open]').length }));
+  await ctx.close();
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' });
+  await ctx2.addInitScript(INIT);
+  const p2 = await ctx2.newPage();
+  await p2.goto(opt.base + path, { waitUntil: 'load', timeout: 60000 });
+  await p2.waitForTimeout(800);
+  const before = await p2.evaluate(() => window.__v.cls);
+  await p2.evaluate(() => document.querySelectorAll('details:not([open])').forEach(d => { d.open = true; }));
+  await p2.waitForTimeout(800);
+  const after = await p2.evaluate(() => window.__v.cls);
+  await ctx2.close();
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' });
+  await ctx3.addInitScript(INIT);
+  const p3 = await ctx3.newPage();
+  await p3.goto(opt.base + path, { waitUntil: 'load', timeout: 60000 });
+  await p3.waitForTimeout(800);
+  const c0 = await p3.evaluate(() => window.__v.cls);
+  for (const sm of await p3.$$('details:not([open]) > summary')) { await sm.click(); await p3.waitForTimeout(600); }
+  const c1 = await p3.evaluate(() => window.__v.cls);
+  await ctx3.close();
+  return { load_open_cls: a.cls, click_cls: +(c1 - c0).toFixed(4), scripted_toggle_cls: +(after - before).toFixed(4),
+    details: a.n, opened: a.open };
+}
+
 const med = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); if (!s.length) return null; const k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 const iqrRatio = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); if (s.length < 3) return 0;
   const q = p => s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))]; const md = med(s); return md ? (q(0.75) - q(0.25)) / md : 0; };
@@ -101,6 +144,8 @@ const iqrRatio = a => { const s = a.filter(x => x != null).sort((x, y) => x - y)
     if (['lcp_ms', 'tbt_ms'].some(k => iqrRatio(runs.map(r => r[k])) > 0.2))
       for (let i = 0; i < 5; i++) runs.push(await one(browser, path, true, true));
     const desk = await one(browser, path, false, false);
+    const dOpen = []; for (let i = 0; i < opt.runs; i++) dOpen.push(await detailsOpen(browser, path));
+    const dOpenCls = med(dOpen.map(d => Math.max(d.load_open_cls, d.click_cls)));
     const last = runs[runs.length - 1];
     const row = { path, transfer: med(runs.map(r => r.transfer)), first_party: med(runs.map(r => r.first_party)),
       third_party: med(runs.map(r => r.third_party)), third_party_hosts: last.third_party_hosts, third_party_before_fcp: last.third_party_before_fcp,
@@ -110,9 +155,10 @@ const iqrRatio = a => { const s = a.filter(x => x != null).sort((x, y) => x - y)
       dom_nodes: last.dom_nodes, cls: med(runs.map(r => r.cls)), tbt_ms: med(runs.map(r => r.tbt_ms)),
       inp_ms: med(runs.map(r => r.inp_ms)), height_390: last.height, fcp_ms: med(runs.map(r => r.fcp_ms)),
       desktop_1280_lcp_ms: desk.lcp_ms, desktop_1280_cls: desk.cls,
+      details_open_1280_cls: dOpenCls, details_count: dOpen[0].details, details_open_runs: dOpen,
       runs: runs.length, per_run: { lcp_ms: runs.map(r => r.lcp_ms), tbt_ms: runs.map(r => r.tbt_ms), cls: runs.map(r => r.cls), inp_ms: runs.map(r => r.inp_ms) } };
     rows.push(row);
-    console.log(`${path}: LCP ${row.lcp_ms}ms (${row.lcp_element}) CLS ${row.cls} TBT ${row.tbt_ms}ms INP ${row.inp_ms}ms fp ${row.first_party}B req ${row.requests} rb ${row.render_blocking} dom ${row.dom_nodes} desk LCP ${row.desktop_1280_lcp_ms}ms runs ${row.runs}`);
+    console.log(`${path}: LCP ${row.lcp_ms}ms (${row.lcp_element}) CLS ${row.cls} TBT ${row.tbt_ms}ms INP ${row.inp_ms}ms fp ${row.first_party}B req ${row.requests} rb ${row.render_blocking} dom ${row.dom_nodes} desk LCP ${row.desktop_1280_lcp_ms}ms detailsOpen CLS ${row.details_open_1280_cls} (${row.details_count}) runs ${row.runs}`);
   }
   await browser.close();
   if (opt.out) fs.writeFileSync(opt.out, JSON.stringify(rows, null, 1));

@@ -198,9 +198,10 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         slug = c["slug"]
         href = f"{bp}/category/{slug}/"
         cards.append(
-            f'<a class="card card--tool" href="{href}" data-card="{slug}" aria-labelledby="cc-{slug}-t" '
-            f'aria-describedby="cc-{slug}-d"><span class="card__title" id="cc-{slug}-t">{esc(c["nav_label"])}</span>'
-            f'<span class="card__desc" id="cc-{slug}-d">{esc(c["desc"])}</span></a>'
+            # accessible name = visible content (title + desc), WCAG 2.5.3 label-in-name
+            f'<a class="card card--tool" href="{href}" data-card="{slug}">'
+            f'<span class="card__title">{esc(c["nav_label"])}</span>'
+            f'<span class="card__desc">{esc(c["desc"])}</span></a>'
         )
         top = [t for t in _ordered([t for t in tools if t.slug == slug and t.lang == "ko"]) if t.status == "index"]
         top = sorted(top, key=lambda t: not re.search(r"[가-힣]", t.title))[:4]
@@ -252,11 +253,11 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
         if not idx or len(cards) >= REP_CARDS_MAX:
             continue
         t = idx[0]
-        cid = f"rc{len(cards) + 1}"
         cards.append(
-            f'<a class="card card--tool" href="{esc(t.path)}" data-card="{esc(t.rel)}" aria-labelledby="{cid}-t" '
-            f'aria-describedby="{cid}-d"><span class="card__title" id="{cid}-t">{esc(_short(label, 14))}</span>'
-            f'<span class="card__desc" id="{cid}-d">{esc(_phrase(t.title, 40))}</span></a>'
+            # accessible name = visible content (title + desc), WCAG 2.5.3 label-in-name
+            f'<a class="card card--tool" href="{esc(t.path)}" data-card="{esc(t.rel)}">'
+            f'<span class="card__title">{esc(_short(label, 14))}</span>'
+            f'<span class="card__desc">{esc(_phrase(t.title, 40))}</span></a>'
         )
     group_html = []
     for gi, label in enumerate(sorted(groups, key=_group_order)):

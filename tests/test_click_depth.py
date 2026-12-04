@@ -16,9 +16,9 @@ ROBOTS = re.compile(r'<meta name="robots" content="([^"]+)"')
 CANON = re.compile(r'<link rel="canonical" href="([^"]+)"')
 HREF = re.compile(r'href="([^"#?]+)')
 NEXT = re.compile(r'<section class="next-calc".*?</section>', re.S)
-# Legacy legal copies whose live versions are the hub's /privacy.html and /about.html#disclaimer (footer links
-# go there). They are outside the calculator link graph; tracked as a remaining item, not a tool page.
-LEGACY = {"privacy.html", "disclaimer.html"}
+# Legal copies whose live versions are the hub's /privacy.html and /about.html#disclaimer (footer links go
+# there). They are noindex,follow with a self canonical (index_policy.SUPERSEDED_ROOT), so no exception here.
+SUPERSEDED = ("privacy.html", "disclaimer.html")
 
 
 class TestClickDepth(unittest.TestCase):
@@ -57,7 +57,7 @@ class TestClickDepth(unittest.TestCase):
         cls._tmp.cleanup()
 
     def _index_pages(self) -> list[str]:
-        return [r for r, p in self.pages.items() if p["index"] and r not in LEGACY]
+        return [r for r, p in self.pages.items() if p["index"]]
 
     def test_home_reaches_every_index_page_in_two_clicks(self) -> None:
         depth = {"index.html": 0}
@@ -75,6 +75,13 @@ class TestClickDepth(unittest.TestCase):
         inbound = collections.Counter(l for p in self.pages.values() for l in p["links"])
         weak = [(r, inbound[r]) for r in self._index_pages() if r != "index.html" and inbound[r] < 3]
         self.assertEqual(weak, [])
+
+    def test_superseded_legal_pages_noindex_follow(self) -> None:
+        for rel in SUPERSEDED:
+            text = self.pages[rel]["text"]
+            self.assertIn('<meta name="robots" content="noindex, follow">', text, rel)
+            canon = (CANON.search(text) or [None, ""])[1]
+            self.assertTrue(canon.endswith("/" + rel), (rel, canon))  # R-01: never noindex + foreign canonical
 
     def test_next_calc_cross_category(self) -> None:
         checked = 0
