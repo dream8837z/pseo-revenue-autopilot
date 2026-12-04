@@ -1,0 +1,10 @@
+# lint_copy allow list: path-glob:rule:reason (empty reason = invalid line). Plan 4.1.
+# Internal dashboards stay allowed until H-20 makes them private (their <title> is still linted via F1 only).
+mlops-hq/*:K6:internal dashboard (H-06), until H-20 private
+mlops-hq/*:E1:internal dashboard (H-06), until H-20 private
+mlops-hq/*:K7:internal dashboard (H-06), until H-20 private
+mlops-hq/*:K5:internal dashboard (H-06), until H-20 private
+ai-company-hq/*:K6:internal dashboard (H-06), until H-20 private
+ai-company-hq/*:K7:internal dashboard (H-06), until H-20 private
+boring-marketing-studio/*:K6:internal dashboard (H-06), until H-20 private
+kaira-admath-autopilot/*:*:external mirror, allowed only while noindex (checked by lint_copy)

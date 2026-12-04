@@ -5,3 +5,9 @@ data/cache/
 dist/
 *.log
 .DS_Store
+data/last_good/
+data/health_report.json
+data/page_hashes.json
+data/deprecated_until.json
+data/index_summary.json
+data/evolution_state.json

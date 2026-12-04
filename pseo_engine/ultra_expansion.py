@@ -109,6 +109,16 @@ ULTRA_EXPANSION_JS = """
 """
 
 
+
+def sibling_window(links: list[tuple[str, str]], rel: str, n: int = 15) -> list[tuple[str, str]]:
+    """P-10 (L-16 inbound >= 3): the n siblings after ``rel`` in cyclic order, so every page of a long family
+    receives links instead of only the first n."""
+    hrefs = [h for _l, h in links]
+    if rel not in hrefs:
+        return [x for x in links if x[1] != rel][:n]
+    i = hrefs.index(rel)
+    return [links[(i + 1 + k) % len(links)] for k in range(min(n, len(links) - 1))]
+
 def generate_ultra_expansion_pages(
     cfg: SiteConfig,
     dist: Path,
@@ -116,7 +126,7 @@ def generate_ultra_expansion_pages(
     is_sample_data: bool,
     base_layout_fn: Callable[..., str],
     adsense_slot_fn: Callable[[SiteConfig, str], str],
-    affiliate_box_fn: Callable[[str, str, str, str], str],
+    affiliate_box_fn: Callable[..., str],
     faq_section_fn: Callable[[list[tuple[str, str]]], tuple[str, dict[str, Any]]],
     page_cls: type,
     esc_fn: Callable[[Any], str],
@@ -139,20 +149,20 @@ def generate_ultra_expansion_pages(
     for m, y, r in dca_specs:
         rel = f"invest/dca-{m // 10_000}man-{y}y-{r}pct.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"매월 {fmt_manwon_fn(m)} {y}년 적립식 복리 계산기 (연 {r}% S&P500·배당 재투자)"
+        title = f"매월 {fmt_manwon_fn(m)} {y}년 연 {r}% 적립식 복리 계산"
         desc = f"매월 {fmt_manwon_fn(m)}씩 {y}년간 연 {r}% 수익률로 적립식 투자(ISA·연금저축·미국 ETF) 시 복리 최종 자산과 수익금을 즉시 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             ("ISA 계좌나 연금저축에서 S&P500을 모으면 어떤 혜택이 있나요?", "배당소득세(15.4%) 과세이연 및 비과세/저율과세 혜택이 적용되어 장기 복리 효과가 크게 올라갑니다."),
             ("월 적립식 투자(DCA)의 장점은?", "주가 등락에 관계없이 매월 일정 금액을 매수해 평균 매입 단가를 낮추는 코스트 애버리징 효과를 얻을 수 있습니다."),
         ])
-        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in dca_links[:16] if h != rel)
+        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in sibling_window(dca_links, rel))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#invest-hub">투자·복리 계산기</a> › 월 {esc_fn(fmt_manwon_fn(m))} {y}년</nav>
 <h1>{esc_fn(title)}</h1>
-<p class="lead">매월 {esc_fn(fmt_manwon_fn(m))}을 {y}년 동안 연 {r}%로 복리 투자할 때 원금 대비 최종 자산을 실시간 계산합니다.</p>
+<p class="lead">매월 {esc_fn(fmt_manwon_fn(m))}을 {y}년 동안 연 {r}%로 복리 투자할 때 원금 대비 최종 자산을 계산합니다.</p>
 {adsense_slot_fn(cfg, "inv-dca-top")}
 <section class="card" data-widget="kr-dca-calc">
-  <h2>실시간 월 적립식 복리 · 은퇴자산 계산기</h2>
+  <h2>월 적립식 복리 · 은퇴자산 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>월 적립 금액 (원)</label><input type="number" name="monthly" value="{m}" step="100000"></div>
     <div class="field"><label>투자 기간 (년)</label><input type="number" name="years" value="{y}" min="1" max="45"></div>
@@ -164,7 +174,7 @@ def generate_ultra_expansion_pages(
     <div class="metric-box highlight"><div class="metric-label">최종 예상 자산</div><div class="metric-value" data-out="fv">-</div></div>
   </div>
 </section>
-{affiliate_box_fn("미국주식·ISA·연금저축 수수료 무료 증권사 비교", "장기 적립식 투자 수익률을 좌우하는 거래수수료·환전우대·절세 계좌 혜택을 비교해 보세요.", "절세 증권계좌 혜택 비교", cfg.affiliate_deposit_url)}
+{affiliate_box_fn("savings", "invest")}
 {faq_html}
 <section class="card"><h2>다른 금액·기간 복리 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -182,7 +192,7 @@ def generate_ultra_expansion_pages(
     for p1, p2 in avg_specs:
         rel = f"invest/avg-{p1}-{p2}.html"
         url = f"{cfg.site_url}/{rel}"
-        title = f"주식 평단가 물타기 계산기 (기존 {p1:,}원 + 추가 매수 {p2:,}원)"
+        title = f"물타기 평단가 {p1:,}원→{p2:,}원"
         desc = f"기존 매수가 {p1:,}원에서 {p2:,}원에 추가 매수(물타기) 시 새로운 평균 매입 단가와 총 투자금을 즉시 계산합니다."
         faq_html, faq_ld = faq_section_fn([
             ("물타기 평단가 공식은 어떻게 되나요?", "(기존 매수가×보유수량 + 추가 매수가×추가수량) ÷ 총 보유수량으로 계산됩니다."),
@@ -192,10 +202,10 @@ def generate_ultra_expansion_pages(
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#invest-hub">투자·복리 계산기</a> › 주식 물타기</nav>
 <h1>{esc_fn(title)}</h1>
-<p class="lead">기존 보유 단가 {p1:,}원 종목을 {p2:,}원에 추가 매수할 때 최종 평단가를 실시간 계산합니다.</p>
+<p class="lead">기존 보유 단가 {p1:,}원 종목을 {p2:,}원에 추가 매수할 때 최종 평단가를 계산합니다.</p>
 {adsense_slot_fn(cfg, "inv-avg-top")}
 <section class="card" data-widget="stock-avg-calc">
-  <h2>실시간 주식 물타기 평단가 계산기</h2>
+  <h2>주식 물타기 평단가 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>기존 매수 단가 (원)</label><input type="number" name="p1" value="{p1}" step="500"></div>
     <div class="field"><label>기존 보유 수량 (주)</label><input type="number" name="q1" value="100" step="10"></div>
@@ -231,20 +241,20 @@ def generate_ultra_expansion_pages(
         rel = f"convert/area-{m}m2-to-pyeong.html"
         url = f"{cfg.site_url}/{rel}"
         py = m / 3.305785
-        title = f"전용면적 {m}㎡ 몇 평? ({py:.1f}평 · 아파트 공급 평형 환산기)"
+        title = f"전용 {m}㎡ 몇 평? {py:.1f}평 환산"
         desc = f"아파트 전용면적 {m}㎡(제곱미터)는 전용 {py:.2f}평이며, 일반 아파트 공급면적 기준 약 {round(py * 1.32)}평형에 해당합니다."
         faq_html, faq_ld = faq_section_fn([
             (f"{m}㎡는 정확히 몇 평인가요?", f"1평은 3.305785㎡이므로 {m}㎡ ÷ 3.305785 = 약 {py:.2f}평입니다."),
             ("전용면적과 공급면적(평형) 차이는?", "전용면적은 실제 거주하는 내부 공간이며, 계단·복도 등 주거공용면적을 더한 것이 공급면적(약 1.3배)입니다."),
         ])
-        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in py_links[:16] if h != rel)
+        related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in sibling_window(py_links, rel))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#convert-hub">생활·단위 변환기</a> › {m}㎡ 평수</nav>
 <h1>{esc_fn(title)}</h1>
 <p class="lead">아파트·오피스텔 전용면적 {m}㎡의 정확한 평수 환산과 예상 공급 평형을 즉시 확인하세요.</p>
 {adsense_slot_fn(cfg, "conv-py-top")}
 <section class="card" data-widget="pyeong-conv-calc">
-  <h2>실시간 제곱미터(㎡) ↔ 평수 변환기</h2>
+  <h2>제곱미터(㎡) ↔ 평수 변환기</h2>
   <div class="field"><label>전용면적 (㎡)</label><input type="number" name="m2" value="{m}" step="1"></div>
   <div class="result-strip">
     <div class="metric-box highlight"><div class="metric-label">전용 평수</div><div class="metric-value" data-out="py">{py:.2f}평</div></div>
@@ -270,7 +280,7 @@ def generate_ultra_expansion_pages(
         rel = f"convert/margin-cost-{c}-sell-{s}.html"
         url = f"{cfg.site_url}/{rel}"
         margin_pct = ((s - c) / s) * 100
-        title = f"Profit Margin Calculator: Cost ${c} vs Selling Price ${s} ({margin_pct:.1f}% Margin)"
+        title = f"Profit Margin Calculator: ${c} Cost, ${s} Price"
         desc = f"Buying at ${c} and selling at ${s} yields ${s - c} gross profit, {margin_pct:.1f}% profit margin, and {((s - c) / c) * 100:.1f}% markup."
         faq_html, faq_ld = faq_section_fn([
             ("What is the difference between margin and markup?", "Gross margin is profit divided by selling price, whereas markup is profit divided by cost."),
@@ -317,7 +327,7 @@ def generate_ultra_expansion_pages(
         # KR
         rel_kr = f"convert/bmi-kr-{cm}cm-{kg}kg.html"
         url_kr = f"{cfg.site_url}/{rel_kr}"
-        title_kr = f"키 {cm}cm 몸무게 {kg}kg BMI 비만도 · 기초대사량(TDEE) 칼로리 계산기"
+        title_kr = f"키 {cm}cm {kg}kg BMI·기초대사량 계산기"
         desc_kr = f"신장 {cm}cm, 체중 {kg}kg의 BMI 지수는 {bmi:.1f}입니다. 다이어트 권장 칼로리(TDEE)와 기초대사량(BMR)을 즉시 계산하세요."
         faq_html, faq_ld = faq_section_fn([
             (f"키 {cm}cm {kg}kg의 BMI {bmi:.1f}은 어느 구간인가요?", "대한비만학회 기준 18.5 미만 저체중, 18.5~22.9 정상, 23~24.9 과체중, 25 이상 비만으로 분류합니다."),
@@ -327,10 +337,10 @@ def generate_ultra_expansion_pages(
         body_kr = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#convert-hub">건강·생활 계산기</a> › BMI·칼로리</nav>
 <h1>{esc_fn(title_kr)}</h1>
-<p class="lead">키 {cm}cm, 몸무게 {kg}kg 기준 BMI 비만도, 기초대사량(BMR), 하루 소비 칼로리(TDEE)를 실시간 계산합니다.</p>
+<p class="lead">키 {cm}cm, 몸무게 {kg}kg 기준 BMI 비만도, 기초대사량(BMR), 하루 소비 칼로리(TDEE)를 계산합니다.</p>
 {adsense_slot_fn(cfg, "conv-bmi-kr")}
 <section class="card" data-widget="bmi-tdee-calc">
-  <h2>실시간 BMI · 기초대사량 · TDEE 계산기</h2>
+  <h2>BMI · 기초대사량 · TDEE 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>신장 (cm)</label><input type="number" name="cm" value="{cm}"></div>
     <div class="field"><label>체중 (kg)</label><input type="number" name="kg" value="{kg}"></div>
@@ -362,7 +372,7 @@ def generate_ultra_expansion_pages(
             (f"Is a BMI of {bmi:.1f} healthy?", "Standard WHO BMI ranges classify 18.5 to 24.9 as normal weight, though muscle mass should also be considered."),
             ("How many calories for safe weight loss?", "A 300–500 kcal daily deficit below your TDEE supports sustainable fat loss of ~0.5 kg per week."),
         ])
-        related_en = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in bmi_links_en[:12] if h != rel_en)
+        related_en = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in bmi_links_en if h != rel_en)
         body_en = f"""
 <nav class="breadcrumb"><a href="../index.html">Home</a> › <a href="../index.html#convert-hub">Health &amp; Converters</a> › BMI &amp; TDEE</nav>
 <h1>{esc_fn(title_en)}</h1>

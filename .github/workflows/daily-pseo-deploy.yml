@@ -5,18 +5,31 @@ on:
     branches:
       - main
   schedule:
-    # 하루 4회 완전 무인 최신화 (04:00, 10:00, 16:00, 22:00 KST / 01,07,13,19 UTC)
-    - cron: "0 1,7,13,19 * * *"
+    # P-17: 하루 2회 (05:17 KST = 20:17 UTC, 17:47 KST = 08:47 UTC), 분은 00·30 회피
+    - cron: "17 20 * * *"
+    - cron: "47 8 * * *"
+    # R-19: 1월 1일 00:17 KST 재빌드(연도·요율 파일 전환)
+    - cron: "17 15 31 12 *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
+# plan 7.4: own concurrency group, never cancel a run in progress (a cancelled Pages deploy is worse than a queued one)
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   build-and-audit:
+    # plan 7.6 kill switch
+    if: vars.AUTOPILOT_PAUSED != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      deploy: ${{ steps.build.outputs.deploy }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,12 +42,33 @@ jobs:
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
-      - name: Fetch 6 public APIs, build 505 pSEO pages & run SEO audit
+      # P-02: last-good live snapshots live in the Actions cache, never in git.
+      - name: Restore last-good data snapshots
+        uses: actions/cache/restore@v4
+        with:
+          path: data/last_good
+          key: pseo-lastgood-v2-${{ github.run_id }}
+          restore-keys: |
+            pseo-lastgood-v2-
+
+      # P-11: content-hash dates and 4-week deprecated sitemap state (R-05, R-14), never committed.
+      - name: Restore index policy state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/page_hashes.json
+            data/deprecated_until.json
+          key: pseo-hashes-v2-${{ github.run_id }}
+          restore-keys: |
+            pseo-hashes-v2-
+
+      - name: Fetch public data, build pages & run SEO audit
+        id: build
         env:
           DRY_RUN: "false"
-          SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩(FinToolLab) - 금융·부동산·세금·웹도구 올인원 허브' }}
+          SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩' }}
           SITE_URL: ${{ vars.SITE_URL || 'https://dream8837z.github.io/pseo-revenue-autopilot' }}
-          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL || 'contact@example.com' }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
           FINLIFE_API_KEY: ${{ secrets.FINLIFE_API_KEY }}
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
           ADSENSE_CLIENT_ID: ${{ secrets.ADSENSE_CLIENT_ID }}
@@ -49,29 +83,51 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           ENABLE_X_AUTOPOST: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
-        run: python3 -m pseo_engine run
-
-      - name: Keep-Alive monthly sync heartbeat (prevents GitHub 60-day cron pause)
-        if: github.event_name == 'schedule'
         run: |
-          DAY=$(date -u +%d)
-          if [ "$DAY" = "01" ] || [ "$DAY" = "15" ]; then
-            mkdir -p data
-            printf '{"last_auto_sync_utc":"%s","status":"ok"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > data/sync_status.json
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/sync_status.json
-            git diff --cached --quiet || (git commit -m "chore: automated bi-monthly keep-alive sync [skip ci]" && git push)
+          set +e
+          python3 -m pseo_engine run
+          rc=$?
+          set -e
+          if [ "$rc" -eq 2 ]; then
+            echo "::warning title=pseo_deploy_skipped::live data unavailable and no last-good snapshot; deploy skipped"
+            echo "### Deploy skipped: live data unavailable and no last-good snapshot (status=unknown)" >> "$GITHUB_STEP_SUMMARY"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+          # P-22: X API 402 is reported by the engine as ::warning:: (never fails the build)
+          test ! -f dist/status.html
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save last-good data snapshots
+        if: always() && hashFiles('data/last_good/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/last_good
+          key: pseo-lastgood-v2-${{ github.run_id }}
+
+      - name: Save index policy state
+        if: always() && hashFiles('data/page_hashes.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/page_hashes.json
+            data/deprecated_until.json
+          key: pseo-hashes-v2-${{ github.run_id }}
 
       - name: Upload GitHub Pages artifact
+        if: steps.build.outputs.deploy == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy-pages:
     needs: build-and-audit
+    if: vars.AUTOPILOT_PAUSED != 'true' && needs.build-and-audit.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

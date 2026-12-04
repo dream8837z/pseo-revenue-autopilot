@@ -4,19 +4,30 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import hashlib
+
+from pseo_engine import hubs, layout, taxonomy
+from pseo_engine.aff_policy import FinCpa
+from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
+from pseo_engine.index_policy import HashRun, apply_index_policy
+from pseo_engine.rates import site_year
+from pseo_engine.rep_blocks import REPRESENTATIVES, deposit_rep_block, loan_rep_block
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
 from pseo_engine.fetchers import FinancialProduct, SubsidyProgram
 from pseo_engine.mega_expansion import MEGA_EXPANSION_JS, generate_mega_expansion_pages
 from pseo_engine.public_hubs import PUBLIC_HUBS_JS, generate_public_hub_pages
 from pseo_engine.ultra_expansion import ULTRA_EXPANSION_JS, generate_ultra_expansion_pages
 from pseo_engine.web_tools import TOOLS_JS, generate_web_tool_pages
+
+WEB = Path(__file__).resolve().parent / "web"
 
 
 @dataclass
@@ -47,40 +58,21 @@ def _esc(text: Any) -> str:
 
 
 def _adsense_slot(cfg: SiteConfig, slot_label: str) -> str:
-    if cfg.adsense_client_id:
-        return (
-            f'<div class="ad-slot" data-ad-slot="{_esc(slot_label)}">'
-            f'<ins class="adsbygoogle" style="display:block" '
-            f'data-ad-client="{_esc(cfg.adsense_client_id)}" data-ad-format="auto" '
-            f'data-full-width-responsive="true"></ins>'
-            f"<script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script>"
-            f"</div>"
-        )
-    return (
-        f'<div class="ad-slot ad-slot-placeholder" data-ad-slot="{_esc(slot_label)}" '
-        f'aria-label="광고 영역">'
-        f'<span>Google AdSense 자동 광고 슬롯 ({_esc(slot_label)}) — .env에 ADSENSE_CLIENT_ID 입력 시 활성화</span>'
-        f"</div>"
-    )
+    """P-13: no top/mid slots. The template layer renders one .ad-slot below the result (R-08, R-09)."""
+    return ""
 
 
-def _affiliate_box(title: str, subtitle: str, cta_label: str, href: str) -> str:
-    is_coupang = "coupang.com" in href
-    badge = "쿠팡 파트너스 추천 · 제휴 안내" if is_coupang else "제휴 파트너 추천 · 혜택 안내"
-    disclosure = (
-        "※ 이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
-        if is_coupang
-        else "※ 본 영역은 제휴(텐핑 등) 광고 링크를 포함하며, 신청·가입 시 일정액의 수수료를 제공받을 수 있습니다. (공정위 표시광고법 고지)"
-    )
-    return f"""
-<aside class="affiliate-card" data-compliance="economic-disclosure">
-  <div class="affiliate-badge">{badge}</div>
-  <h3>{_esc(title)}</h3>
-  <p>{_esc(subtitle)}</p>
-  <a class="btn-cta" href="{_esc(href)}" rel="nofollow sponsored noopener" target="_blank">{_esc(cta_label)} →</a>
-  <p class="disclosure-note">{disclosure}</p>
-</aside>
-"""
+def _contact_email_line(cfg: SiteConfig) -> str:
+    """P-15: an email is shown only when CONTACT_EMAIL is a real address (never example.*)."""
+    email = (cfg.contact_email or "").strip()
+    if not email or "@" not in email or re.search(r"@example\.(com|org|net)$", email, re.I):
+        return ""
+    return f' 이메일: <a href="mailto:{_esc(email)}">{_esc(email)}</a>'
+
+
+def _affiliate_box(category: str, placement: str, *, fin_cpa: FinCpa | None = None) -> str:
+    """Affiliate box governed by plan R-11 (see pseo_engine/aff_policy.py)."""
+    return render_aff_box(category, placement, fin_cpa=fin_cpa)
 
 
 def _base_layout(
@@ -94,411 +86,55 @@ def _base_layout(
     asset_prefix: str = "",
     is_sample_data: bool = False,
 ) -> str:
-    adsense_head = ""
-    if cfg.adsense_client_id:
-        adsense_head = (
-            f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
-            f'?client={_esc(cfg.adsense_client_id)}" crossorigin="anonymous"></script>'
-        )
-    ga4_head = ""
-    if cfg.ga4_measurement_id:
-        ga4_head = (
-            f'<script async src="https://www.googletagmanager.com/gtag/js?id={_esc(cfg.ga4_measurement_id)}"></script>'
-            f"<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}"
-            f"gtag('js',new Date());gtag('config','{_esc(cfg.ga4_measurement_id)}');</script>"
-        )
-    ld_scripts = "\n".join(
-        f'<script type="application/ld+json">{json.dumps(obj, ensure_ascii=False)}</script>'
-        for obj in json_ld_objects
+    return layout.render_page(
+        cfg,
+        title=title,
+        description=description,
+        canonical_url=canonical_url,
+        body_html=body_html,
+        json_ld_objects=json_ld_objects,
+        asset_prefix=asset_prefix,
+        is_sample_data=is_sample_data,
     )
-    updated_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    sample_banner = ""
-    if is_sample_data:
-        sample_banner = (
-            '<div class="sample-banner" data-mode="sample">'
-            "※ 현재 <strong>예시(샘플) 데이터 프리뷰 모드</strong>입니다. "
-            "실제 실시간 공시 반영을 위해 <code>.env</code>에 금융감독원·보조금24 API 키를 입력하고 "
-            "<code>DRY_RUN=false</code>로 빌드하세요."
-            "</div>"
-        )
-    return f"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{_esc(title)}</title>
-  <meta name="description" content="{_esc(description)}">
-  <meta name="robots" content="index, follow">
-  <link rel="canonical" href="{_esc(canonical_url)}">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="{_esc(title)}">
-  <meta property="og:description" content="{_esc(description)}">
-  <meta property="og:url" content="{_esc(canonical_url)}">
-  <meta property="og:site_name" content="{_esc(cfg.site_name)}">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="{_esc(asset_prefix)}assets/style.css?v=20261122c">
-  {adsense_head}
-  {ga4_head}
-  {ld_scripts}
-</head>
-<body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="{_esc(asset_prefix)}index.html">{_esc(cfg.site_name)}</a>
-      <nav class="main-nav" aria-label="주요 메뉴">
-        <a href="{_esc(asset_prefix)}index.html#deposit-hub">예적금</a>
-        <a href="{_esc(asset_prefix)}index.html#loan-hub">대출</a>
-        <a href="{_esc(asset_prefix)}index.html#salary-hub">연봉·세금</a>
-        <a href="{_esc(asset_prefix)}index.html#subsidy-hub">보조금24</a>
-        <a href="{_esc(asset_prefix)}index.html#tools-hub">웹 유틸리티</a>
-        <a href="{_esc(asset_prefix)}index.html#en-hub">Global EN</a>
-        <button id="theme-toggle" class="theme-btn" type="button" aria-label="테마 전환">🌓</button>
-      </nav>
-    </div>
-  </header>
 
-  <main class="container main-content">
-    {sample_banner}
-    {body_html}
-  </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <p><strong>{_esc(cfg.site_name)}</strong> | 최종 데이터 갱신일: {updated_date}</p>
-      <p class="ymyl-disclaimer">※ 공식 출처: 금융감독원 금융상품한눈에 오픈 API 및 행정안전부 보조금24 공공서비스 API. 본 사이트의 계산 결과와 정책 요약은 정보 제공 목적이며 실제 금융상품 가입·보조금 신청 전 해당 기관의 최신 공시를 반드시 확인하시기 바랍니다.</p>
-      <p class="footer-links">
-        <a href="{_esc(asset_prefix)}index.html">홈</a> ·
-        <a href="{_esc(asset_prefix)}privacy.html">개인정보처리방침</a> ·
-        <a href="{_esc(asset_prefix)}disclaimer.html">면책고지 및 데이터 출처</a> ·
-        <span>문의: {_esc(cfg.contact_email)}</span>
-      </p>
-    </div>
-  </footer>
-  <script src="{_esc(asset_prefix)}assets/app.js?v=20261122c" defer></script>
-</body>
-</html>
+ATTRIBUTION_JS = """
+;(function(){
+  try {
+    var ref = (document.referrer || '').toLowerCase();
+    var params = new URLSearchParams(window.location.search);
+    var ch = params.get('utm_source') || 'direct_or_organic';
+    if (ref.indexOf('chatgpt.com') >= 0 || ref.indexOf('openai.com') >= 0) ch = 'ai_chatgpt_search';
+    else if (ref.indexOf('perplexity.ai') >= 0) ch = 'ai_perplexity';
+    else if (ref.indexOf('claude.ai') >= 0) ch = 'ai_claude';
+    else if (ref.indexOf('gemini.google.com') >= 0) ch = 'ai_gemini';
+    else if (ref.indexOf('search.naver.com') >= 0) ch = 'seo_naver';
+    else if (ref.indexOf('google.') >= 0) ch = 'seo_google';
+    if (!localStorage.getItem('bm_first_channel')) localStorage.setItem('bm_first_channel', ch);
+    localStorage.setItem('bm_last_channel', ch);
+    window.__BORING_ATTRIBUTION__ = {
+      first_touch: localStorage.getItem('bm_first_channel'),
+      last_touch: ch,
+      hook_id: params.get('utm_content') || 'organic_aio'
+    };
+  } catch (e) {}
+})();
 """
+
+
+_WIDGET_NAME_RE = re.compile(r'data-widget="([^"]+)"')
 
 
 def _write_assets(dist_dir: Path) -> None:
     assets_dir = dist_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
 
-    css = """:root {
-  --bg: #f1f5f9;
-  --card: #ffffff;
-  --card-elev: #ffffff;
-  --text: #0f172a;
-  --muted: #475569;
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-soft: #eff6ff;
-  --accent: #059669;
-  --accent-soft: #ecfdf5;
-  --border: #e2e8f0;
-  --input-bg: #ffffff;
-  --header-bg: rgba(255, 255, 255, 0.86);
-  --shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06);
-}
-[data-theme="dark"] {
-  --bg: #0b1120;
-  --card: #111827;
-  --card-elev: #1e293b;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --primary: #3b82f6;
-  --primary-dark: #60a5fa;
-  --primary-soft: rgba(59, 130, 246, 0.14);
-  --accent: #10b981;
-  --accent-soft: rgba(16, 185, 129, 0.14);
-  --border: #1f2937;
-  --input-bg: #0f172a;
-  --header-bg: rgba(17, 24, 39, 0.86);
-  --shadow: 0 8px 28px -4px rgba(0, 0, 0, 0.45);
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.65;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-.container { max-width: 1020px; margin: 0 auto; padding: 0 20px; }
-.site-header {
-  background: var(--header-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 30;
-}
-.header-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 13px 0;
-  flex-wrap: wrap;
-}
-.brand {
-  font-weight: 800;
-  font-size: 1.12rem;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--primary), #06b6d4);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-decoration: none;
-}
-.main-nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.main-nav a {
-  color: var(--muted);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.9rem;
-  padding: 5px 8px;
-  border-radius: 8px;
-  transition: background 0.15s, color 0.15s;
-}
-.main-nav a:hover { background: var(--primary-soft); color: var(--primary); }
-.theme-btn {
-  border: 1px solid var(--border);
-  background: var(--card-elev);
-  color: var(--text);
-  border-radius: 8px;
-  padding: 5px 9px;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-.main-content { padding: 28px 0 56px; }
-.breadcrumb { font-size: 0.85rem; color: var(--muted); margin-bottom: 12px; }
-.breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--primary); }
-h1 { font-size: 1.85rem; letter-spacing: -0.025em; line-height: 1.28; margin: 0 0 10px; }
-h2 {
-  font-size: 1.24rem;
-  letter-spacing: -0.015em;
-  margin: 26px 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-h2::before {
-  content: "";
-  width: 4px;
-  height: 1.05em;
-  border-radius: 99px;
-  background: linear-gradient(180deg, var(--primary), var(--accent));
-}
-.lead { color: var(--muted); margin-bottom: 22px; font-size: 0.98rem; }
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 22px;
-  margin-bottom: 22px;
-  box-shadow: var(--shadow);
-  overflow-x: auto;
-}
-.hero-search {
-  width: 100%;
-  margin-top: 16px;
-  padding: 13px 16px;
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-  font-size: 0.98rem;
-  background: var(--input-bg);
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.hero-search:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
-.calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
-.field label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px; color: var(--muted); }
-.field input, .field select, .field textarea {
-  width: 100%;
-  padding: 11px 13px;
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
-  font-size: 0.98rem;
-  background: var(--input-bg);
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.field input:focus, .field select:focus, .field textarea:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
-}
-.result-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 12px;
-  margin-top: 20px;
-}
-.metric-box {
-  background: var(--primary-soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 15px 16px;
-}
-.metric-box.highlight {
-  background: var(--accent-soft);
-  border-color: rgba(16, 185, 129, 0.35);
-}
-.metric-label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
-.metric-value {
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--text);
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
-}
-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.92rem; min-width: 560px; }
-th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-th { background: var(--primary-soft); font-weight: 700; font-size: 0.85rem; }
-tbody tr:hover { background: var(--primary-soft); }
-.rate-badge {
-  display: inline-block;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 0.84rem;
-}
-.ad-slot { margin: 22px 0; min-height: 90px; text-align: center; }
-.ad-slot-placeholder {
-  background: var(--card-elev);
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  padding: 22px 12px;
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-.affiliate-card {
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0f766e 100%);
-  color: #ffffff;
-  border-radius: 16px;
-  padding: 24px;
-  margin: 24px 0;
-  box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.3);
-}
-.affiliate-badge {
-  display: inline-block;
-  background: rgba(255,255,255,0.16);
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-.affiliate-card h3 { margin: 4px 0 8px; font-size: 1.2rem; }
-.affiliate-card p { margin: 0 0 14px; color: #e2e8f0; }
-.btn-cta {
-  display: inline-block;
-  background: #10b981;
-  color: #ffffff;
-  font-weight: 700;
-  text-decoration: none;
-  border: none;
-  cursor: pointer;
-  padding: 11px 18px;
-  border-radius: 10px;
-  font-size: 0.94rem;
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-.btn-cta:hover { background: #059669; transform: translateY(-1px); }
-.disclosure-note { font-size: 0.78rem; color: #cbd5e1 !important; margin-top: 12px !important; margin-bottom: 0 !important; }
-.link-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-.link-pill {
-  display: block;
-  background: var(--card-elev);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 12px 14px;
-  text-decoration: none;
-  color: var(--text);
-  font-weight: 600;
-  font-size: 0.9rem;
-  transition: border-color 0.15s, transform 0.12s, color 0.15s;
-}
-.link-pill:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
-.faq-item { border-bottom: 1px solid var(--border); padding: 13px 0; }
-.faq-item:last-child { border-bottom: none; }
-.faq-item h3 { margin: 0 0 6px; font-size: 1rem; }
-.faq-item p { margin: 0; color: var(--muted); font-size: 0.93rem; }
-.subsidy-item {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
-  margin-bottom: 12px;
-  background: var(--card-elev);
-}
-.subsidy-item h3 { margin: 0 0 6px; font-size: 1.05rem; }
-.tag {
-  display: inline-block;
-  background: var(--primary-soft);
-  color: var(--primary);
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  margin-right: 6px;
-}
-.site-footer {
-  background: var(--card);
-  border-top: 1px solid var(--border);
-  padding: 26px 0 40px;
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-.ymyl-disclaimer { font-size: 0.81rem; color: var(--muted); }
-.footer-links a { color: var(--muted); }
-.sample-banner {
-  background: #fef3c7;
-  border: 1px solid #f59e0b;
-  color: #92400e;
-  border-radius: 10px;
-  padding: 12px 16px;
-  margin-bottom: 18px;
-  font-size: 0.9rem;
-}
-.subsidy-item.matched { border-color: #10b981; background: var(--accent-soft); }
-.subsidy-item.dimmed { opacity: 0.55; }
-"""
+    css = (WEB / "ds" / "tokens.css").read_text(encoding="utf-8") + "\n" + (WEB / "ds" / "site.css").read_text(
+        encoding="utf-8"
+    ) + "\n" + (WEB / "pseo.css").read_text(encoding="utf-8")
     (assets_dir / "style.css").write_text(css, encoding="utf-8")
 
-    js = """(function () {
-  var savedTheme = localStorage.getItem('mpl-theme');
-  if (savedTheme === 'dark' || (!savedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    document.documentElement.setAttribute('data-theme', 'dark');
-  }
-  var themeBtn = document.getElementById('theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function () {
-      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
-      localStorage.setItem('mpl-theme', isDark ? 'light' : 'dark');
-    });
-  }
-  var searchEl = document.getElementById('hub-search');
-  if (searchEl) {
-    searchEl.addEventListener('input', function () {
-      var q = searchEl.value.trim().toLowerCase();
-      document.querySelectorAll('.link-pill').forEach(function (a) {
-        a.style.display = (!q || a.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
-      });
-    });
-  }
+    js = (WEB / "calc.js").read_text(encoding="utf-8") + """(function () {
   function fmtKrw(n) {
     return Math.round(n).toLocaleString('ko-KR') + '원';
   }
@@ -553,7 +189,18 @@ tbody tr:hover { background: var(--primary-soft); }
     var mEl = root.querySelector('[name="months"]');
     var rEl = root.querySelector('[name="rate"]');
     var typeEl = root.querySelector('[name="repayment"]');
+    var outs = ['monthly', 'interest', 'total'].map(function (k) { return root.querySelector('[data-out="' + k + '"]'); });
+    // N-01: an amount or term that fails validation (empty, unreadable, outside data-min~data-max) shows '—',
+    // never a result computed from a substituted value
+    function invalid() {
+      var mv = mEl.value, lo = mEl.getAttribute('data-min'), hi = mEl.getAttribute('data-max');
+      if (pEl.value === '' || !isFinite(Number(pEl.value)) || Number(pEl.value) <= 0) return true;
+      if (mv === '' || !isFinite(Number(mv)) || Number(mv) <= 0) return true;
+      if ((lo !== null && Number(mv) < Number(lo)) || (hi !== null && Number(mv) > Number(hi))) return true;
+      return rEl.value === '' || !isFinite(Number(rEl.value));
+    }
     function update() {
+      if (invalid()) { outs.forEach(function (o) { o.textContent = '—'; }); return; }
       var p = Math.max(0, Number(pEl.value || 0));
       var m = Math.max(1, Number(mEl.value || 12));
       var mr = Math.max(0, Number(rEl.value || 0)) / 100 / 12;
@@ -614,20 +261,26 @@ tbody tr:hover { background: var(--primary-soft); }
   });
 })();
 """
-    (assets_dir / "app.js").write_text(
-        js
-        + "\n"
-        + EXTRA_WIDGET_JS
-        + "\n"
-        + TOOLS_JS
-        + "\n"
-        + PUBLIC_HUBS_JS
-        + "\n"
-        + MEGA_EXPANSION_JS
-        + "\n"
-        + ULTRA_EXPANSION_JS,
-        encoding="utf-8",
-    )
+    # Stage 3 (2.3 JS budget): app.js = core calculators + attribution; each widget family ships as its own
+    # deferred bundle that layout.render_page adds only on pages carrying one of its data-widget names.
+    app_js = "\n".join([js, ATTRIBUTION_JS])
+    (assets_dir / "app.js").write_text(app_js, encoding="utf-8")
+    layout.WIDGET_BUNDLES.clear()
+    for bundle, src in (("w-extra.js", EXTRA_WIDGET_JS), ("w-tools.js", TOOLS_JS), ("w-hubs.js", PUBLIC_HUBS_JS),
+                        ("w-mega.js", MEGA_EXPANSION_JS), ("w-ultra.js", ULTRA_EXPANSION_JS)):
+        (assets_dir / bundle).write_text(src, encoding="utf-8")
+        layout.WIDGET_BUNDLES.append((bundle, frozenset(_WIDGET_NAME_RE.findall(src))))
+    ds_dir = assets_dir / "ds"
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("search.js", "search_synonyms.json"):
+        (ds_dir / name).write_bytes((WEB / "ds" / name).read_bytes())
+    # P-21: each asset's ?v= = first 10 hex of the sha256 of that shipped file's bytes
+    layout.ASSET_VERSIONS.clear()
+    shipped = [("style.css", assets_dir / "style.css"), ("app.js", assets_dir / "app.js"),
+               ("ds/search.js", ds_dir / "search.js")]
+    shipped += [(bundle, assets_dir / bundle) for bundle, _names in layout.WIDGET_BUNDLES]
+    for name, path in shipped:
+        layout.ASSET_VERSIONS[name] = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
 
 
 def _build_product_table(products: list[FinancialProduct], rate_col_label: str) -> str:
@@ -679,17 +332,38 @@ def _infer_max_income_pct(eligibility: str) -> int:
     return 999
 
 
+def _data_as_of(cfg: SiteConfig) -> str:
+    """기준일: last-good snapshot 또는 수집 캐시의 시각(빌드일 아님)."""
+    for path in (cfg.data_dir / "last_good" / "finlife.json", cfg.data_dir / "cache" / "financial_products.json"):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        stamp = str(payload.get("saved_at_utc") or payload.get("fetched_at") or "")
+        if len(stamp) >= 10:
+            return stamp[:10]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 def generate_site(
     cfg: SiteConfig,
     products: list[FinancialProduct],
     subsidies: list[SubsidyProgram],
     *,
     is_sample_data: bool = False,
+    hash_run: HashRun | None = None,
 ) -> list[GeneratedPage]:
-    """Generate the full programmatic SEO static site into cfg.dist_dir."""
+    """Generate the full programmatic SEO static site into cfg.dist_dir.
+
+    ``hash_run`` (R-16) carries the page-hash baseline for lastmod and the changed-URL list
+    for IndexNow; when omitted one is started here (no live sitemap fetch in DRY_RUN).
+    """
+    if hash_run is None:
+        hash_run = HashRun.begin(cfg.data_dir, cfg.site_url, live_fetch=not cfg.dry_run)
     dist = cfg.dist_dir
     dist.mkdir(parents=True, exist_ok=True)
     _write_assets(dist)
+    data_as_of = _data_as_of(cfg)
 
     deposits = sorted(
         [p for p in products if p.product_type == "deposit"],
@@ -734,11 +408,11 @@ def generate_site(
             rel_path = f"deposit/{slug}"
             url = f"{cfg.site_url}/{rel_path}"
             res = calculate_deposit(amt, term, best_deposit_rate, "general")
-            title = f"정기예금 {_fmt_manwon(amt)} {term}개월 세후 이자 계산기 & 2026 은행별 금리 비교"
+            title = f"정기예금 {_fmt_manwon(amt)} {term}개월 세후 이자 계산기"
             desc = (
                 f"정기예금 {_fmt_manwon(amt)}을 연 {best_deposit_rate:.2f}%로 {term}개월 예치 시 "
                 f"세후 이자 {_fmt_krw(res.net_interest_krw)}, 만기 수령액 {_fmt_krw(res.maturity_amount_krw)}. "
-                f"금융감독원 공시 기반 실시간 계산기."
+                f"금융감독원 공시 기반 계산기."
             )
             related = "".join(
                 f'<a class="link-pill" href="../{_esc(href)}">{_esc(label)}</a>'
@@ -762,12 +436,12 @@ def generate_site(
             body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#deposit-hub">정기예금 계산기</a> › {_esc(_fmt_manwon(amt))} {term}개월</nav>
 <h1>{_esc(title)}</h1>
-<p class="lead">금융감독원 금융상품한눈에 공시 금리(최고 연 {best_deposit_rate:.2f}%)를 반영한 실시간 정기예금 세후 이자 계산기입니다. 금액·기간·금리·과세 유형을 직접 조정해 보세요.</p>
+<p class="lead">금융감독원 금융상품통합비교공시 공시 금리(최고 연 {best_deposit_rate:.2f}%)를 반영한 정기예금 세후 이자 계산기입니다. 금액·기간·금리·과세 유형을 직접 조정해 보세요.</p>
 
 {_adsense_slot(cfg, "deposit-top")}
 
 <section class="card" data-widget="deposit-calc">
-  <h2>실시간 정기예금 세후 이자 계산기</h2>
+  <h2>정기예금 세후 이자 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>예치 원금 (원)</label><input type="number" name="principal" value="{amt}" step="1000000"></div>
     <div class="field"><label>예치 기간 (개월)</label><input type="number" name="months" value="{term}" min="1" max="60"></div>
@@ -789,16 +463,12 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 시중은행·인터넷은행 정기예금 금리 비교표</h2>
+  <h2>{site_year()} 시중은행·인터넷은행 정기예금 금리 비교표</h2>
   {_build_product_table(deposits, "기본 금리")}
 </section>
+{deposit_rep_block(deposits, data_as_of, not is_sample_data) if rel_path == REPRESENTATIVES["deposit"] else ""}
 
-{_affiliate_box(
-    f"{_fmt_manwon(amt)} 목돈 굴리기 — 특판 예금 & 파킹통장 금리 한눈에 비교",
-    "우대조건 없이 높은 금리를 주는 비대면 특판 예금과 ISA 절세 계좌 혜택을 비교해 보세요.",
-    "최신 고금리 예금·파킹통장 확인하기",
-    cfg.affiliate_deposit_url,
-)}
+{_affiliate_box("savings", "deposit")}
 
 {_adsense_slot(cfg, "deposit-mid")}
 {faq_html}
@@ -851,7 +521,7 @@ def generate_site(
             rel_path = f"saving/{slug}"
             url = f"{cfg.site_url}/{rel_path}"
             res = calculate_saving(mon, term, best_saving_rate, "general")
-            title = f"적금 월 {_fmt_manwon(mon)} {term}개월 만기 수령액 계산기 & 2026 고금리 적금 비교"
+            title = f"적금 월 {_fmt_manwon(mon)} {term}개월 만기 수령액 계산기"
             desc = (
                 f"매월 {_fmt_manwon(mon)}씩 {term}개월 적금 납입 시(연 {best_saving_rate:.2f}%) "
                 f"원금 {_fmt_krw(res.total_principal_krw)}, 세후 이자 {_fmt_krw(res.net_interest_krw)}, "
@@ -882,7 +552,7 @@ def generate_site(
 {_adsense_slot(cfg, "saving-top")}
 
 <section class="card" data-widget="saving-calc">
-  <h2>실시간 적금 만기 수령액 계산기</h2>
+  <h2>적금 만기 수령액 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>월 납입액 (원)</label><input type="number" name="monthly" value="{mon}" step="50000"></div>
     <div class="field"><label>적립 기간 (개월)</label><input type="number" name="months" value="{term}" min="3" max="60"></div>
@@ -904,16 +574,11 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 은행별 고금리 적금 비교표</h2>
+  <h2>{site_year()} 은행별 고금리 적금 비교표</h2>
   {_build_product_table(savings, "기본 금리")}
 </section>
 
-{_affiliate_box(
-    "적금 만기 목돈 + 청년·직장인 절세 통장 비교",
-    "일반과세 15.4% 대신 비과세 혜택을 챙길 수 있는 정책 저축·ISA 상품 조건을 확인하세요.",
-    "절세 적금·ISA 혜택 비교하기",
-    cfg.affiliate_deposit_url,
-)}
+{_affiliate_box("savings", "saving")}
 
 {_adsense_slot(cfg, "saving-mid")}
 {faq_html}
@@ -970,11 +635,11 @@ def generate_site(
         rel_path = f"loan/{slug}"
         url = f"{cfg.site_url}/{rel_path}"
         res = calculate_loan(amt, months, rate, default_repay)
-        title = f"{label} {_fmt_manwon(amt)} {yrs}년 월 상환액·이자 계산기 & 2026 최저금리 비교"
+        title = f"{label} {_fmt_manwon(amt)} {yrs}년 월 상환액 계산기"
         desc = (
             f"{label} {_fmt_manwon(amt)}을 연 {rate:.2f}%로 {yrs}년 이용 시 "
             f"첫 달 납입액 {_fmt_krw(res.first_month_payment_krw)}, 총 대출이자 {_fmt_krw(res.total_interest_krw)}. "
-            f"원리금균등·원금균등·만기일시 실시간 비교."
+            f"원리금균등·원금균등·만기일시 비교."
         )
         related = "".join(
             f'<a class="link-pill" href="../{_esc(href)}">{_esc(lbl)}</a>'
@@ -984,11 +649,16 @@ def generate_site(
         sel_ei = "selected" if default_repay == "equal_installment" else ""
         sel_ep = "selected" if default_repay == "equal_principal" else ""
         sel_bu = "selected" if default_repay == "bullet" else ""
+        lower_rate = max(rate - 0.5, 0.0)
+        res_lower = calculate_loan(amt, months, lower_rate, default_repay)
+        saved_krw = max(res.total_interest_krw - res_lower.total_interest_krw, 0)
+        repay_label = {"equal_installment": "원리금균등상환", "equal_principal": "원금균등상환", "bullet": "만기일시상환"}[default_repay]
         faq_html, faq_ld = _faq_section(
             [
                 (
                     f"{label} {_fmt_manwon(amt)} 금리가 0.5%p 낮아지면 얼마나 아낄 수 있나요?",
-                    "대출 금액과 기간이 길수록 0.5%p 금리 차이가 수백만~수천만 원의 총 이자 절감으로 이어집니다. 위 계산기에서 금리를 0.5%p 낮춰 즉시 확인해 보세요.",
+                    f"금융감독원 공시 최저금리 연 {rate:.2f}%를 연 {lower_rate:.2f}%로 낮춰 {yrs}년 {repay_label}으로 계산하면 "
+                    f"총 대출이자가 약 {_fmt_krw(int(round(saved_krw, -3)))} 줄어듭니다(예시 가정). 위 계산기에서 금리를 바꿔 직접 확인해 보세요.",
                 ),
                 (
                     "원리금균등과 원금균등 중 어떤 상환 방식이 유리한가요?",
@@ -999,12 +669,12 @@ def generate_site(
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#loan-hub">대출 계산기</a> › {_esc(label)} {_esc(_fmt_manwon(amt))} {yrs}년</nav>
 <h1>{_esc(title)}</h1>
-<p class="lead">금융감독원 공시 최저금리(연 {rate:.2f}%) 기준으로 {_esc(label)} {_esc(_fmt_manwon(amt))} {yrs}년 상환 시 월 부담액과 총 이자를 실시간 계산합니다.</p>
+<p class="lead">금융감독원 공시 최저금리(연 {rate:.2f}%) 기준으로 {_esc(label)} {_esc(_fmt_manwon(amt))} {yrs}년 상환 시 월 부담액과 총 이자를 계산합니다.</p>
 
 {_adsense_slot(cfg, "loan-top")}
 
 <section class="card" data-widget="loan-calc">
-  <h2>실시간 {_esc(label)} 이자·상환액 계산기</h2>
+  <h2>{_esc(label)} 이자·상환액 계산기</h2>
   <div class="calc-grid">
     <div class="field"><label>대출 원금 (원)</label><input type="number" name="principal" value="{amt}" step="10000000"></div>
     <div class="field"><label>대출 기간 (개월)</label><input type="number" name="months" value="{months}" min="6" max="480"></div>
@@ -1025,16 +695,12 @@ def generate_site(
 </section>
 
 <section class="card">
-  <h2>2026 은행별 {_esc(label)} 금리 비교표</h2>
+  <h2>{site_year()} 은행별 {_esc(label)} 금리 비교표</h2>
   {_build_product_table(prods, "최저 금리")}
 </section>
+{loan_rep_block(amt, months, label, data_as_of) if rel_path == REPRESENTATIVES["loan"] else ""}
 
-{_affiliate_box(
-    f"{label} 갈아타기(대환) — 내 조건 최저금리 1분 조회",
-    "신용점수 영향 없이 1금융권·인터넷은행 대환대출 가능 한도와 우대금리를 한 번에 비교하세요.",
-    "내 최저금리 무료 비교하기",
-    cfg.affiliate_loan_url,
-)}
+{_affiliate_box("loan", "loan")}
 
 {_adsense_slot(cfg, "loan-mid")}
 {faq_html}
@@ -1092,9 +758,9 @@ def generate_site(
             ]
             if not matched:
                 matched = [s for s in subsidies if s.region in {r_kr, "전국"}][:3]
-            title = f"2026 {r_kr} {g_kr} 정부지원금·보조금24 자격 자가진단 & 신청 방법 총정리"
+            title = f"{site_year()} {r_kr} {g_kr} 지원금 자격·신청 방법"
             desc = (
-                f"{r_kr} 거주 {g_kr} 대상이 신청할 수 있는 2026년 정부·지자체 보조금 {len(matched)}종 "
+                f"{r_kr} 거주 {g_kr} 대상이 신청할 수 있는 {site_year()}년 정부·지자체 보조금 {len(matched)}건 "
                 f"자격 요건, 지원 금액, 온라인 신청 링크를 한눈에 확인하세요."
             )
             cards_html = "".join(
@@ -1120,14 +786,14 @@ def generate_site(
                     ),
                     (
                         "보조금24 공식 조회는 어디서 하나요?",
-                        "정부24(gov.kr) 로그인 후 '보조금24' 메뉴에서 본인 및 세대원 정보를 연동하면 실시간 맞춤 혜택을 확인할 수 있습니다.",
+                        "정부24(gov.kr) 로그인 후 '보조금24' 메뉴에서 본인 및 세대원 정보를 연동하면 맞춤 혜택을 확인할 수 있습니다.",
                     ),
                 ]
             )
             body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#subsidy-hub">보조금24 진단</a> › {_esc(r_kr)} {_esc(g_kr)}</nav>
 <h1>{_esc(title)}</h1>
-<p class="lead">행정안전부 보조금24 공공서비스 데이터를 기반으로 {_esc(r_kr)} 지역 {_esc(g_kr)} 대상 핵심 지원금 {len(matched)}종을 정리했습니다.</p>
+<p class="lead">행정안전부 보조금24 공공서비스 데이터를 기반으로 {_esc(r_kr)} 지역 {_esc(g_kr)} 대상 핵심 지원금 {len(matched)}건을 정리했습니다.</p>
 
 {_adsense_slot(cfg, "subsidy-top")}
 
@@ -1138,7 +804,7 @@ def generate_site(
     <div class="field"><label>가구 기준 중위소득 구간 (%)</label>
       <select name="income">
         <option value="60">중위소득 60% 이하</option>
-        <option value="100" selected>중위소득 100% 이하</option>
+        <option value="100" selected>중위소득 비율 100% 이하</option>
         <option value="150">중위소득 150% 이하</option>
         <option value="200">중위소득 150% 초과 (보편지원 중심)</option>
       </select>
@@ -1153,12 +819,7 @@ def generate_site(
   </div>
 </section>
 
-{_affiliate_box(
-    f"{r_kr} {g_kr} 생활비 절감 — 통신비·렌탈·보험 고정지출 체크",
-    "정부지원금 신청과 함께 매달 나가는 인터넷·가전렌탈·보험 고정비를 점검해 추가 절감 혜택을 확인하세요.",
-    "고정지출 절감 혜택 확인하기",
-    cfg.affiliate_subsidy_url,
-)}
+{_affiliate_box("gov-support", "subsidy")}
 
 {_adsense_slot(cfg, "subsidy-mid")}
 {faq_html}
@@ -1223,7 +884,7 @@ def generate_site(
     )
     pages.extend(tool_pages)
 
-    # 4.7. 4갈래 실시간 공공데이터 허브 (국토부 아파트 실거래가 · 청약홈 · K-Startup · 심평원 비급여 = 30페이지)
+    # 4.7. 4갈래 공공데이터 허브 (국토부 아파트 실거래가 · 청약홈 · K-Startup · 심평원 비급여 = 30페이지)
     pub_pages, pub_hubs, _pub_sources = generate_public_hub_pages(
         cfg,
         dist,
@@ -1271,28 +932,28 @@ def generate_site(
     for rel_path, p_title, p_desc, p_body in [
         (
             "privacy.html",
-            f"개인정보처리방침 | {cfg.site_name}",
-            f"{cfg.site_name}의 개인정보 처리방침 및 쿠키·광고(Google AdSense) 운영 안내입니다.",
+            "개인정보처리방침 | 핀툴랩",
+            "핀툴랩의 개인정보 처리방침과 쿠키·광고 운영 안내입니다.",
             f"""<h1>개인정보처리방침</h1>
 <section class="card">
-  <p>{_esc(cfg.site_name)}은(는) 이용자의 개인정보를 별도 서버에 수집·저장하지 않으며, 모든 금융 계산기 및 보조금 자가진단 입력값은 이용자의 브라우저 내에서만 즉시 처리됩니다.</p>
+  <p>핀툴랩은 이용자의 개인정보를 별도 서버에 수집·저장하지 않으며, 모든 금융 계산기 및 보조금 자가진단 입력값은 이용자의 브라우저 내에서만 즉시 처리됩니다.</p>
   <h2>1. 쿠키 및 맞춤형 광고(Google AdSense)</h2>
   <p>본 사이트는 Google AdSense 등 제3자 광고 네트워크를 통해 광고를 게재할 수 있으며, 광고 사업자는 이용자의 관심사에 기반한 광고를 제공하기 위해 쿠키를 사용할 수 있습니다. 이용자는 Google 광고 설정에서 맞춤형 광고를 언제든지 거부할 수 있습니다.</p>
   <h2>2. 제휴 마케팅 고지</h2>
   <p>본 사이트 내 일부 링크는 제휴(CPA/어필리에이트) 링크이며, 해당 링크를 통한 신청·가입 시 운영자에게 소정의 수수료가 지급될 수 있습니다.</p>
   <h2>3. 문의처</h2>
-  <p>이메일: {_esc(cfg.contact_email)}</p>
+  <p>문의는 <a href="/contact.html">핀툴랩 문의 페이지</a>에서 받아요.{_contact_email_line(cfg)}</p>
 </section>""",
         ),
         (
             "disclaimer.html",
-            f"면책고지 및 공공데이터 출처 | {cfg.site_name}",
-            f"{cfg.site_name}의 금융·정부지원금 데이터 공식 출처 및 법적 면책고지 안내입니다.",
+            "면책고지·데이터 출처 | 핀툴랩",
+            "핀툴랩 계산기가 쓰는 공공데이터 출처와 면책 안내입니다.",
             f"""<h1>면책고지 및 공공데이터 출처</h1>
 <section class="card">
   <h2>1. 공식 데이터 출처</h2>
   <ul>
-    <li>금융상품 금리 정보: 금융감독원 「금융상품한눈에」 공공 오픈 API</li>
+    <li>금융상품 금리 정보: 금융감독원 「금융상품통합비교공시」 공공 오픈 API</li>
     <li>정부·지자체 지원금 정보: 행정안전부 「보조금24」 대한민국 공공서비스 정보 오픈 API</li>
   </ul>
   <h2>2. 면책 조항 (YMYL 안내)</h2>
@@ -1316,153 +977,9 @@ def generate_site(
         )
         pages.append(GeneratedPage(rel_path, url, p_title, p_desc, "legal"))
 
-    # 6. 메인 허브 페이지 (index.html)
-    index_body = f"""
-<section class="card">
-  <h1>{_esc(cfg.site_name)}</h1>
-  <p class="lead">{_esc(cfg.site_description)} — 금융감독원·행정안전부 공공데이터를 매일 자동 반영합니다.</p>
-  <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">최고 정기예금 금리</div><div class="metric-value">연 {best_deposit_rate:.2f}%</div></div>
-    <div class="metric-box"><div class="metric-label">최고 적금 금리</div><div class="metric-value">연 {best_saving_rate:.2f}%</div></div>
-    <div class="metric-box"><div class="metric-label">주담대 최저 금리</div><div class="metric-value">연 {best_mortgage_rate:.2f}%</div></div>
-    <div class="metric-box highlight"><div class="metric-label">자동 생성 SEO 도구</div><div class="metric-value">{len(pages) + 1}개 페이지</div></div>
-  </div>
-  <input id="hub-search" class="hero-search" type="search" placeholder="🔍 207개 계산기·보조금·웹 유틸리티 즉시 검색 (예: 연봉, 주담대, WebP, JSON, Mortgage)..." aria-label="도구 검색">
-</section>
-
-{_adsense_slot(cfg, "home-top")}
-
-{_affiliate_box(
-    "오늘의 쿠팡 골드박스 · 로켓배송 생활비 절약 특가 모음",
-    "금융·세금·보조금 계산과 함께 매일 업데이트되는 생필품·가전·디지털 로켓배송 초특가 할인을 확인하세요.",
-    "오늘의 쿠팡 골드박스 초특가 확인하기",
-    cfg.affiliate_subsidy_url,
-)}
-
-<section class="card" id="deposit-hub">
-  <h2>정기예금 금액·기간별 세후 이자 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in deposit_links)}</div>
-</section>
-
-<section class="card" id="saving-hub">
-  <h2>적금 월납입·기간별 만기 수령액 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in saving_links)}</div>
-</section>
-
-<section class="card" id="loan-hub">
-  <h2>주택담보대출 · 전세자금대출 월 상환액 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in loan_links)}</div>
-</section>
-
-<section class="card" id="subsidy-hub">
-  <h2>2026 지역·대상별 보조금24 자격 자가진단기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in subsidy_links)}</div>
-</section>
-
-<section class="card" id="salary-hub">
-  <h2>2026 연봉 실수령액 계산기 (4대보험·세금)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["salary"])}</div>
-</section>
-
-<section class="card" id="severance-hub">
-  <h2>퇴직금 · 실업급여 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["severance"])}</div>
-</section>
-
-<section class="card" id="realestate-hub">
-  <h2>부동산 취득세 · 중개보수(복비) 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["realestate"])}</div>
-</section>
-
-<section class="card" id="auto-hub">
-  <h2>자동차 할부 · 취등록세 계산기</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["auto"])}</div>
-</section>
-
-<section class="card" id="en-hub">
-  <h2>Global USD Finance Calculators (US Mortgage &amp; Compound Interest)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in extra_hubs["en_global"])}</div>
-</section>
-
-<section class="card" id="tools-hub">
-  <h2>무료 브라우저 웹 유틸리티 &amp; 파일 변환 스튜디오 (서버 전송 없음)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in tool_links_kr)}</div>
-</section>
-
-<section class="card" id="en-tools-hub">
-  <h2>Free Online Web Utilities &amp; Converters (Global English Studio)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in tool_links_en)}</div>
-</section>
-
-<section class="card" id="apt-hub">
-  <h2>2026 지역별 아파트 매매 실거래가 실시간 조회 (국토교통부 API)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["apt"])}</div>
-</section>
-
-<section class="card" id="cheongyak-hub">
-  <h2>2026 전국 청약홈 분양 일정 &amp; 84점 청약가점 계산기 (한국부동산원 API)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["cheongyak"])}</div>
-</section>
-
-<section class="card" id="startup-hub">
-  <h2>2026 K-Startup 정부 창업·소상공인 지원사업 실시간 공고 (창업진흥원 API)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["startup"])}</div>
-</section>
-
-<section class="card" id="medical-hub">
-  <h2>2026 비급여 진료비 안내 &amp; 4세대 실손보험 환급액 계산기 (심평원 API)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in pub_hubs["medical"])}</div>
-</section>
-
-<section class="card" id="tax-hub">
-  <h2>2026 증여세 · 프리랜서 3.3% 종소세 · 양도소득세 계산기 (40종)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in mega_hubs["tax"])}</div>
-</section>
-
-<section class="card" id="life-hub">
-  <h2>국민연금 · 해외직구 관부가세 · 전월세 전환율 계산기 (36종)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in mega_hubs["life"])}</div>
-</section>
-
-<section class="card" id="invest-hub">
-  <h2>적립식 복리(S&amp;P500·배당) · 주식 물타기 평단가 계산기 (50종)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in ultra_hubs["invest"])}</div>
-</section>
-
-<section class="card" id="convert-hub">
-  <h2>아파트 평수(㎡) · 마진율 · BMI·칼로리(TDEE) 변환기 (100종)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in ultra_hubs["convert"])}</div>
-</section>
-
-<section class="card" id="en-pro-hub">
-  <h2>Global USD Pro Calculators (US Auto Loan, Hourly Salary, SaaS LTV:CAC)</h2>
-  <div class="link-grid">{"".join(f'<a class="link-pill" href="{_esc(href)}">{_esc(lbl)}</a>' for lbl, href in mega_hubs["en_pro"])}</div>
-</section>
-"""
-    index_url = f"{cfg.site_url}/index.html"
-    index_ld = [
-        {
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            "name": cfg.site_name,
-            "url": cfg.site_url,
-            "description": cfg.site_description,
-        }
-    ]
-    (dist / "index.html").write_text(
-        _base_layout(
-            cfg,
-            title=f"{cfg.site_name} | 예적금·대출 이자 계산기 & 2026 보조금24",
-            description=cfg.site_description,
-            canonical_url=index_url,
-            body_html=index_body,
-            json_ld_objects=index_ld,
-            asset_prefix="",
-            is_sample_data=is_sample_data,
-        ),
-        encoding="utf-8",
-    )
-    pages.insert(0, GeneratedPage("index.html", index_url, cfg.site_name, cfg.site_description, "home"))
+    # 6. 계산기 홈(index.html)·카테고리 허브는 1차 색인 판정 뒤에 만든다(P-09, hubs.build_all)
+    index_url = f"{cfg.site_url}/"
+    pages.insert(0, GeneratedPage("index.html", index_url, "카테고리별 계산기 | 핀툴랩", "", "home"))
 
     # 7. SEO 기술 파일: sitemap.xml, robots.txt, ads.txt, rss.xml, IndexNow key
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -1486,7 +1003,7 @@ def generate_site(
         pub_id = cfg.adsense_client_id.replace("ca-", "")
         ads_txt = f"google.com, {pub_id}, DIRECT, f08c47fec0942fa0\n"
     else:
-        ads_txt = "# .env에 ADSENSE_CLIENT_ID 설정 후 자동 생성됩니다.\n"
+        ads_txt = "# ADSENSE_CLIENT_ID가 있으면 이 파일에 게시자 줄을 씁니다.\n"
     (dist / "ads.txt").write_text(ads_txt, encoding="utf-8")
 
     rss_items = "\n".join(
@@ -1497,7 +1014,7 @@ def generate_site(
     (dist / "rss.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0"><channel>\n'
-        f"  <title>{_esc(cfg.site_name)}</title>\n"
+        "  <title>핀툴랩</title>\n"
         f"  <link>{_esc(cfg.site_url)}</link>\n"
         f"  <description>{_esc(cfg.site_description)}</description>\n"
         f"{rss_items}\n</channel></rss>\n",
@@ -1513,32 +1030,18 @@ def generate_site(
         for item in static_dir.iterdir():
             if item.is_file():
                 (dist / item.name).write_bytes(item.read_bytes())
+        og_src = static_dir / "og"  # P-20: prebuilt OG images (scripts/build_og.py)
+        if og_src.is_dir():
+            (dist / "og").mkdir(exist_ok=True)
+            for item in og_src.glob("*.jpg"):
+                (dist / "og" / item.name).write_bytes(item.read_bytes())
 
-    # 9. Stage 3 Zero-Cost AI Referrer & First/Last-Touch Attribution Hook自动주입
-    app_js_path = dist / "assets" / "app.js"
-    if app_js_path.is_file():
-        attr_js = """
-;(function(){
-  try {
-    var ref = (document.referrer || '').toLowerCase();
-    var params = new URLSearchParams(window.location.search);
-    var ch = params.get('utm_source') || 'direct_or_organic';
-    if (ref.indexOf('chatgpt.com') >= 0 || ref.indexOf('openai.com') >= 0) ch = 'ai_chatgpt_search';
-    else if (ref.indexOf('perplexity.ai') >= 0) ch = 'ai_perplexity';
-    else if (ref.indexOf('claude.ai') >= 0) ch = 'ai_claude';
-    else if (ref.indexOf('gemini.google.com') >= 0) ch = 'ai_gemini';
-    else if (ref.indexOf('search.naver.com') >= 0) ch = 'seo_naver';
-    else if (ref.indexOf('google.') >= 0) ch = 'seo_google';
-    if (!localStorage.getItem('bm_first_channel')) localStorage.setItem('bm_first_channel', ch);
-    localStorage.setItem('bm_last_channel', ch);
-    window.__BORING_ATTRIBUTION__ = {
-      first_touch: localStorage.getItem('bm_first_channel'),
-      last_touch: ch,
-      hook_id: params.get('utm_content') || 'organic_aio'
-    };
-  } catch (e) {}
-})();
-"""
-        app_js_path.write_text(app_js_path.read_text(encoding="utf-8") + attr_js, encoding="utf-8")
-
+    # 10. 색인 정책(P-11: R-01~05·07·14): 실패는 배포 중단이 아니라 noindex/canonical + summary
+    apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)
+    for rel in hubs.build_all(cfg, dist, data_as_of, is_sample_data):
+        if rel != "index.html":
+            pages.append(GeneratedPage(rel, f"{cfg.site_url}/{rel.replace('index.html', '')}", rel, "", "hub"))
+    taxonomy.write_nav_links(dist / "assets" / "ds" / "nav_links_ko.json", layout.base_path(cfg.site_url))
+    # 2차: 홈·허브까지 포함해 sitemap·JSON-LD를 다시 쓴다(판정은 같은 입력이라 변하지 않음)
+    apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)
     return pages
