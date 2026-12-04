@@ -85,14 +85,14 @@ def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = 
   <h2>{tax_year}년 귀속 연말정산 환급 예상 계산</h2>
   <p>1년 총급여와 이미 떼인 소득세(원천징수 합계)를 넣으면 돌려받을지 더 낼지 예상해 보여 드려요.</p>
   <div class="calc-grid">
-    <div class="field"><label for="ye-salary">총급여(연, 원)</label><input id="ye-salary" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" name="total_salary" value=""></div>
-    <div class="field"><label for="ye-prepaid">원천징수된 소득세 합계(지방소득세 제외, 원)</label><input id="ye-prepaid" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" name="prepaid_tax" value=""></div>
-    <div class="field"><label for="ye-dep">기본공제 인원(본인 포함)</label><input id="ye-dep" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" name="dependents" value="1"></div>
-    <div class="field"><label for="ye-pension">연금저축·IRP 납입액(연, 원)</label><input id="ye-pension" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" name="pension_account" value="0"></div>
+    <div class="field"><label for="ye-salary">총급여(연, 원)</label><input id="ye-salary" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" name="total_salary" value=""></div>
+    <div class="field"><label for="ye-prepaid">원천징수된 소득세 합계(지방소득세 제외, 원)</label><input id="ye-prepaid" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="prepaid_tax" value=""></div>
+    <div class="field"><label for="ye-dep">기본공제 인원(본인 포함)</label><input id="ye-dep" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="count" data-min="1" name="dependents" value="1"></div>
+    <div class="field"><label for="ye-pension">연금저축·IRP 납입액(연, 원)</label><input id="ye-pension" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="pension_account" value="0"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">-</div></div>
+    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">—</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">—</div></div>
   </div>
   <p class="source-note">예시 가정: 근로소득공제·기본공제·4대보험 공제·근로소득세액공제·연금계좌세액공제·표준세액공제만 반영하고 신용카드·의료비·교육비·자녀 공제는 넣지 않았어요. 세율: 소득세법 제55조, 요율: {year}년 요율표. 실제 금액은 홈택스 연말정산 미리보기에서 확인해 주세요.</p>
 </section>
