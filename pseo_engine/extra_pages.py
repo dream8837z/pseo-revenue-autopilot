@@ -81,7 +81,7 @@ EXTRA_WIDGET_JS = """
       var pa = num(aEl);
       var out = root.querySelector('[data-out="refund"]');
       var det = root.querySelector('[data-out="determined"]');
-      if (!t || !pEl.value) { out.textContent = '-'; det.textContent = '-'; return; }
+      if (!t || !pEl.value) { out.textContent = '\u2014'; det.textContent = '\u2014'; return; }
       var m = t / 12;
       var social = 12 * (Math.min(m, R.npCap) * R.npRate + m * R.hiRate * (1 + R.ltcRate) + m * R.eiRate);
       var base = Math.max(0, Math.floor(t - eid(t) - dep * R.basic - social));

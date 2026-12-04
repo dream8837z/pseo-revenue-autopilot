@@ -86,8 +86,8 @@ PUBLIC_HUBS_JS = """
       var area = Math.max(10, Number(aEl.value || 84));
       if (!pEl.value) {
         root.querySelector('[data-out="pyeong"]').textContent = (area / 3.3058).toFixed(1) + '평';
-        root.querySelector('[data-out="per_pyeong"]').textContent = '-';
-        root.querySelector('[data-out="monthly"]').textContent = '-';
+        root.querySelector('[data-out="per_pyeong"]').textContent = '\u2014';
+        root.querySelector('[data-out="monthly"]').textContent = '\u2014';
         return;
       }
       var eok = Math.max(0.5, Number(pEl.value));

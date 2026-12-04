@@ -127,9 +127,15 @@ def _group_order(label: str) -> int:
     return len(taxonomy.SUBGROUPS)
 
 
+# N-03: the hub's service index (숏폼랩 and the sibling sites, '다른 서비스' group). Root-relative: the hub serves it
+# on the same origin; search.js treats a failed fetch as an empty list, so a local build without the hub still works.
+HUB_SEARCH_INDEX = "/assets/ds/hub-search-index.json"
+
+
 def _search_box(bp: str, index_url: str, sid: str) -> str:
     return (
         f'<div class="home-search"><div class="ygg-search" data-ygg-search data-index="{esc(index_url)}" '
+        f'data-hub-index="{HUB_SEARCH_INDEX}" '
         f'data-home="{bp}/" data-synonyms="{bp}/assets/ds/search_synonyms.json">'
         f'<label for="{sid}">계산기 검색</label>'
         f'<input id="{sid}" class="ygg-search__input" type="text" placeholder="예: 연봉 실수령액, 전세대출"></div></div>'
@@ -253,7 +259,7 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
     crumb = (
         '<nav class="ygg-breadcrumb" aria-label="현재 위치"><ol><li><a href="/" data-hit>핀툴랩</a></li>'
         f'<li><a href="{bp}/" data-hit>계산기 홈</a></li><li aria-current="page">{esc(cat["nav_label"])}</li></ol>'
-        f'<a class="bc-mobile" href="{bp}/" data-hit>&lsaquo; 계산기 홈</a></nav>'
+        f'{layout._bc_hub()}<a class="bc-mobile" href="{bp}/" data-hit>계산기 홈</a></nav>'
     )
     notes = layout.notes_html(cat, as_of, as_of, False) if slug in taxonomy.SOURCES else ""
     body = (

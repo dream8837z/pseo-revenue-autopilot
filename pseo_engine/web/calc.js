@@ -126,7 +126,9 @@
       if (doc.getElementById(hint)) el.setAttribute('aria-describedby', hint); else el.removeAttribute('aria-describedby');
       return;
     }
-    if (!p) { p = doc.createElement('p'); p.className = 'err'; p.id = id; el.parentNode.appendChild(p); }
+    // F-11: the message sits right under its own input (before the unit hint and chips), tied by aria-describedby
+    if (!p) { p = doc.createElement('p'); p.className = 'err'; p.id = id; }
+    if (p.previousElementSibling !== el) el.insertAdjacentElement('afterend', p);
     p.innerHTML = ERR_ICON + '<span></span>';
     p.lastChild.textContent = msg;
     el.setAttribute('aria-invalid', 'true');
@@ -134,9 +136,11 @@
   }
   function validate(el) {
     var kind = el.getAttribute('data-kind'), v = el.value, ko = doc.documentElement.lang !== 'en';
+    if (el.hasAttribute('data-optional') && clean(rawGet(el)) === '') return '';
     if (kind === 'period') return validatePeriod(el, ko);
     if (v === '' || !isFinite(Number(v))) return ko ? '숫자를 입력해 주세요.' : 'Enter a number.';
-    if (kind === 'money' && Number(v) <= 0) return ko ? '0보다 큰 금액을 입력해 주세요.' : 'Enter an amount greater than 0.';
+    if (kind === 'money' && el.hasAttribute('data-zero-ok') && Number(v) < 0) return ko ? '0 이상의 금액을 입력해 주세요.' : 'Enter an amount of 0 or more.';
+    if (kind === 'money' && !el.hasAttribute('data-zero-ok') && Number(v) <= 0) return ko ? '0보다 큰 금액을 입력해 주세요.' : 'Enter an amount greater than 0.';
     return '';
   }
   function validatePeriod(el, ko) {
@@ -226,6 +230,86 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     setError(el, '');
     el.focus();
+  });
+  // F-11: a widget whose fields fail validate() shows '—' in every result slot, never a number computed from a
+  // substituted value ('0원'). Runs on the document after the widget's own listeners (replayed input, change).
+  function invalidField(root) {
+    var f = root.querySelectorAll('input[data-kind]');
+    for (var i = 0; i < f.length; i++) { if (validate(f[i])) return f[i]; }
+    return null;
+  }
+  function dashIfInvalid(root) {
+    if (!invalidField(root)) { root.removeAttribute('data-invalid'); return false; }
+    root.setAttribute('data-invalid', '');
+    Array.prototype.forEach.call(root.querySelectorAll('[data-out]'), function (o) { o.textContent = '\u2014'; });
+    return true;
+  }
+  // F-04: below 768px the result can sit under the fold, so a change looks like nothing happened. While the user
+  // works in a widget and its main result is off screen (or behind the 100px anchor-ad stub), a one-line summary is
+  // pinned to the top edge (the header is not sticky there, the anchor ad is at the bottom). Tapping it brings the
+  // result into view (no smooth scroll under prefers-reduced-motion). Fixed and out of flow: no layout shift.
+  var mm = function (q) { return window.matchMedia ? window.matchMedia(q) : { matches: false }; };
+  var narrow = mm('(max-width:767px)'), still = mm('(prefers-reduced-motion:reduce)');
+  var AD_STUB = 100, peek = null, peekRoot = null;
+  function peekParts(root) {
+    var box = root.querySelector('.metric-box.highlight') || root.querySelector('.metric-box');
+    var val = box && box.querySelector('.metric-value');
+    if (!val) return null;
+    return { box: box, val: val, lab: box.querySelector('.metric-label'), target: root.querySelector('.result-strip') || box };
+  }
+  function peekBar() {
+    if (peek) return peek;
+    var ko = doc.documentElement.lang !== 'en';
+    peek = doc.createElement('button');
+    peek.type = 'button';
+    peek.className = 'result-peek';
+    peek.hidden = true;
+    // a visual copy for sighted touch users; screen readers already hear the polite result sentence
+    peek.setAttribute('aria-hidden', 'true');
+    peek.tabIndex = -1;
+    peek.innerHTML = '<span class="result-peek__text"><span class="result-peek__label"></span> <span class="result-peek__value"></span></span><span class="result-peek__go"></span>';
+    peek.lastChild.textContent = ko ? '결과 보기' : 'See result';
+    // keep focus in the field until the tap lands (a focusout would hide the bar first)
+    peek.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    peek.addEventListener('click', function () {
+      var parts = peekRoot && peekParts(peekRoot), act = doc.activeElement;
+      hidePeek();
+      // close the on-screen keyboard so the result is not left under it
+      if (act && act !== doc.body && act.blur) act.blur();
+      if (parts) parts.target.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+    });
+    doc.body.appendChild(peek);
+    return peek;
+  }
+  function hidePeek() { if (peek) peek.hidden = true; peekRoot = null; }
+  function inView(el) {
+    var r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight - AD_STUB;
+  }
+  function updatePeek(root) {
+    var parts = peekParts(root), act = doc.activeElement;
+    if (!narrow.matches || !parts || !act || !root.contains(act) || inView(parts.val)) { hidePeek(); return; }
+    var bar = peekBar();
+    bar.querySelector('.result-peek__label').textContent = parts.lab ? parts.lab.textContent.trim() : '';
+    bar.querySelector('.result-peek__value').textContent = parts.val.textContent.trim();
+    bar.hidden = false;
+    // never cover the field being typed in
+    if (act.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) { hidePeek(); return; }
+    peekRoot = root;
+  }
+  function afterWidget(e) {
+    var root = e.target && e.target.closest && e.target.closest('[data-widget]');
+    if (!root) return;
+    dashIfInvalid(root);
+    updatePeek(root);
+  }
+  doc.addEventListener('input', afterWidget);
+  doc.addEventListener('change', afterWidget);
+  window.addEventListener('scroll', function () { if (peekRoot) updatePeek(peekRoot); }, { passive: true });
+  doc.addEventListener('focusout', function (e) {
+    var to = e.relatedTarget;
+    if (!peekRoot || (to && (to === peek || peekRoot.contains(to)))) return;
+    hidePeek();
   });
   // one polite sentence 600ms after the last input
   Array.prototype.forEach.call(doc.querySelectorAll('[data-widget]'), function (root) {

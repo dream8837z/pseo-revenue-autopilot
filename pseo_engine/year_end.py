@@ -91,8 +91,8 @@ def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = 
     <div class="field"><label for="ye-pension">연금저축·IRP 납입액(연, 원)</label><input id="ye-pension" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" name="pension_account" value="0"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">-</div></div>
+    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">—</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">—</div></div>
   </div>
   <p class="source-note">예시 가정: 근로소득공제·기본공제·4대보험 공제·근로소득세액공제·연금계좌세액공제·표준세액공제만 반영하고 신용카드·의료비·교육비·자녀 공제는 넣지 않았어요. 세율: 소득세법 제55조, 요율: {year}년 요율표. 실제 금액은 홈택스 연말정산 미리보기에서 확인해 주세요.</p>
 </section>

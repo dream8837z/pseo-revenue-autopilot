@@ -223,6 +223,14 @@ def _unit_hint(label: str) -> tuple[str, str]:
     return label[: m.start()].strip(), m.group(1).strip()
 
 
+# F-11: money fields where 0 is a real answer (no deduction, no down payment, nothing paid yet). Every other
+# amount must be greater than 0, otherwise calc.js shows the field error and the widget result reads '—'.
+ZERO_OK: set = {"nontax", "deduction", "down", "initial", "covered", "noncovered", "deposit_diff",
+                ("usd-compound-calc", "monthly")}
+# fields a widget reads only for part of its result (the pyeong conversion needs no price)
+OPTIONAL: set = {("apt-pyeong-calc", "price_eok")}
+
+
 class _FieldRewriter:
     def __init__(self, prefix: str, lang: str):
         self.n = 0
@@ -249,6 +257,11 @@ class _FieldRewriter:
                     bm = re.search(rf'\s{bound}="([0-9.]+)"', attrs)
                     if bm:
                         period += f' data-{bound}="{bm.group(1)}"'
+            nm = re.search(r'name="([^"]+)"', attrs)
+            if kind == "money" and nm and (nm.group(1) in ZERO_OK or (self.widget, nm.group(1)) in ZERO_OK):
+                period += " data-zero-ok"  # F-11: an optional amount (deduction, down payment) may be 0
+            if nm and (self.widget, nm.group(1)) in OPTIONAL:
+                period += " data-optional"  # F-11: may stay empty; the widget shows what it can without it
             attrs = re.sub(r'\s(type|step|min|max)="[^"]*"', "", attrs)
             attrs = (
                 f' type="text" inputmode="{mode}" enterkeyhint="done" autocomplete="off" data-kind="{kind}"{period}'
@@ -292,6 +305,8 @@ def _rewrite_fields(body: str, lang: str) -> str:
         pass
     # chips need the widget name: walk widget sections in order
     def sub_in(segment: str, widget: str) -> str:
+        rw.widget = widget
+
         def repl(m: re.Match) -> str:
             res = rw(m)
             name = re.search(r'name="([^"]+)"', m.group("attrs"))
@@ -301,7 +316,9 @@ def _rewrite_fields(body: str, lang: str) -> str:
                     res += chips
             return res
 
-        return _FIELD_RE.sub(repl, segment)
+        res = _FIELD_RE.sub(repl, segment)
+        rw.widget = ""
+        return res
 
     for wm in re.finditer(r'<section\b[^>]*data-widget="([^"]+)"[^>]*>', body):
         if wm.start() < pos:
@@ -384,6 +401,12 @@ def header_html(bp: str, current_slug: str | None, lang: str) -> str:
 _is_hub_page = False  # set per render (category hub pages mark their own link as "page")
 
 
+def _bc_hub() -> str:
+    """F-13: below 768px the header is not sticky (plan 3.3), so the one-line mobile crumb starts at the hub:
+    '핀툴랩 › {parent}'. Both links keep the 44px hit area (data-hit); the separator is decorative."""
+    return f'<a class="bc-mobile" href="/" data-hit>{BRAND}</a><span class="bc-mobile bc-sep" aria-hidden="true">&rsaquo;</span>'
+
+
 def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str) -> str:
     home = f"{bp}/"
     if cat is None:
@@ -397,14 +420,14 @@ def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str) -> str:
             '<nav class="ygg-breadcrumb" aria-label="현재 위치">'
             f'<ol><li><a href="/" data-hit>{BRAND}</a></li><li><a href="{home}" data-hit>계산기 홈</a></li>'
             f'<li aria-current="page">{_esc(current)}</li></ol>'
-            f'<a class="bc-mobile" href="{home}" data-hit>&lsaquo; 계산기 홈</a></nav>'
+            f'{_bc_hub()}<a class="bc-mobile" href="{home}" data-hit>계산기 홈</a></nav>'
         )
     chref = f"{bp}/category/{cat['slug']}/"
     return (
         '<nav class="ygg-breadcrumb" aria-label="현재 위치">'
         f'<ol><li><a href="/" data-hit>{BRAND}</a></li><li><a href="{home}" data-hit>계산기 홈</a></li>'
         f'<li><a href="{chref}" data-hit>{_esc(cat["nav_label"])}</a></li><li aria-current="page">{_esc(current)}</li></ol>'
-        f'<a class="bc-mobile" href="{chref}" data-hit>&lsaquo; {_esc(cat["nav_label"])}</a></nav>'
+        f'{_bc_hub()}<a class="bc-mobile" href="{chref}" data-hit>{_esc(cat["nav_label"])}</a></nav>'
     )
 
 
