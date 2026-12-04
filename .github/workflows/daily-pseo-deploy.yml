@@ -39,6 +39,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Test-only deps: tests/test_og_images.py checks the prebuilt OG images (PIL + numpy pHash).
+      - name: Install test dependencies
+        run: python3 -m pip install --disable-pip-version-check "numpy>=1.26" "pillow>=10"
+
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
