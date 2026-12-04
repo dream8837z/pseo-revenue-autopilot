@@ -436,7 +436,7 @@ def generate_site(
             body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#deposit-hub">정기예금 계산기</a> › {_esc(_fmt_manwon(amt))} {term}개월</nav>
 <h1>{_esc(title)}</h1>
-<p class="lead">금융감독원 금융상품한눈에 공시 금리(최고 연 {best_deposit_rate:.2f}%)를 반영한 정기예금 세후 이자 계산기입니다. 금액·기간·금리·과세 유형을 직접 조정해 보세요.</p>
+<p class="lead">금융감독원 금융상품통합비교공시 공시 금리(최고 연 {best_deposit_rate:.2f}%)를 반영한 정기예금 세후 이자 계산기입니다. 금액·기간·금리·과세 유형을 직접 조정해 보세요.</p>
 
 {_adsense_slot(cfg, "deposit-top")}
 
@@ -953,7 +953,7 @@ def generate_site(
 <section class="card">
   <h2>1. 공식 데이터 출처</h2>
   <ul>
-    <li>금융상품 금리 정보: 금융감독원 「금융상품한눈에」 공공 오픈 API</li>
+    <li>금융상품 금리 정보: 금융감독원 「금융상품통합비교공시」 공공 오픈 API</li>
     <li>정부·지자체 지원금 정보: 행정안전부 「보조금24」 대한민국 공공서비스 정보 오픈 API</li>
   </ul>
   <h2>2. 면책 조항 (YMYL 안내)</h2>

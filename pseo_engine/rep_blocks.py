@@ -53,7 +53,7 @@ def deposit_rep_block(deposits: list[Any], as_of: str, is_live: bool) -> str:
         unique = (
             '<section class="card" data-unique-block="deposit-bank-top10"><h2>은행별 정기예금 최고 금리 상위 10</h2>'
             '<div class="table-wrap" tabindex="0" role="region" aria-label="은행별 금리 상위 10">'
-            f"<table><caption>금융감독원 금융상품한눈에 공시 · 기준일 {esc(as_of)}</caption>"
+            f"<table><caption>금융감독원 금융상품통합비교공시 공시 · 기준일 {esc(as_of)}</caption>"
             "<thead><tr><th>순위</th><th>금융회사</th><th>상품</th><th>기본</th><th>최고</th></tr></thead>"
             f"<tbody>{rows}</tbody></table></div></section>"
         )
@@ -66,7 +66,7 @@ def deposit_rep_block(deposits: list[Any], as_of: str, is_live: bool) -> str:
 <li>최고 금리는 우대 조건을 모두 채웠을 때의 값이에요. 조건은 상품 설명서에서 확인해 주세요.</li>
 <li>중도해지하면 약정 금리보다 낮은 중도해지 이율이 적용돼요.</li>
 <li>예금자보호는 금융회사별 1인당 원금과 이자를 합쳐 1억 원까지예요.</li></ul></section>
-{_source_table([("정기예금 금리", "금융감독원 금융상품한눈에", as_of), ("이자소득세율 15.4%", "소득세법·지방세법", "2026-01-01")])}
+{_source_table([("정기예금 금리", "금융감독원 금융상품통합비교공시", as_of), ("이자소득세율 15.4%", "소득세법·지방세법", "2026-01-01")])}
 <section class="card" id="method"><h2>계산 방법</h2>
 <p>단리 정기예금 이자는 원금 × 연 이율 × 개월 수 ÷ 12로 구해요. 세후 이자는 세전 이자에서 이자소득세(일반과세 15.4%, 세금우대 9.5%, 비과세 0%)를 뺀 값이고, 만기 수령액은 원금에 세후 이자를 더한 금액이에요.</p></section>
 """
@@ -93,7 +93,7 @@ def loan_rep_block(amount: int, months: int, label: str, as_of: str) -> str:
 <li>실제 금리는 신용점수·LTV·DSR·우대 조건에 따라 달라져요.</li>
 <li>중도상환수수료와 인지세·보증료는 이 계산에 넣지 않았어요.</li>
 <li>변동금리는 기준금리 변동에 따라 월 상환액이 바뀌어요.</li></ul></section>
-{_source_table([("주택담보대출 금리", "금융감독원 금융상품한눈에", as_of), ("상환 공식", "원리금균등·원금균등·만기일시 표준 공식", as_of)])}
+{_source_table([("주택담보대출 금리", "금융감독원 금융상품통합비교공시", as_of), ("상환 공식", "원리금균등·원금균등·만기일시 표준 공식", as_of)])}
 <section class="card" id="method"><h2>계산 방법</h2>
 <p>원리금균등 월 상환액은 원금 × 월이율 × (1+월이율)^개월 ÷ ((1+월이율)^개월 − 1)로 구해요. 원금균등은 매달 같은 원금에 남은 잔액의 이자를 더하고, 만기일시는 매달 이자만 내고 마지막 달에 원금을 갚아요.</p></section>
 """

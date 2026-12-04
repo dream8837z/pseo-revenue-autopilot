@@ -24,7 +24,7 @@ class FinancialProduct:
     term_months: int
     join_way: str
     special_condition: str
-    source: str = "금융감독원 금융상품한눈에"
+    source: str = "금융감독원 금융상품통합비교공시"
 
 
 @dataclass
