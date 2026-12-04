@@ -1,6 +1,8 @@
 /* YGG search combobox - original (WS-1), plan 3.5. Copies must be byte-identical.
  * Markup: <div class="ygg-search" data-ygg-search [data-index="url1,url2"] [data-home="/pseo-revenue-autopilot/"]>
  *           <label for="q">...</label><input id="q" class="ygg-search__input" type="text"></div>
+ * Hub pages only: [data-hub-index="/assets/ds/hub-search-index.json"] adds the hub service entries (optional
+ * keyword field k, svc = shown under '다른 서비스' when nothing matches). Without it behaviour is unchanged.
  */
 (function () {
   'use strict';
@@ -36,6 +38,8 @@
     this.home = root.getAttribute('data-home') || HOME;
     this.indexUrls = (root.getAttribute('data-index') || '').split(',').filter(Boolean);
     if (!this.indexUrls.length) this.indexUrls = DEFAULT_INDEX;
+    var hubIndex = root.getAttribute('data-hub-index');
+    if (hubIndex) this.indexUrls = this.indexUrls.concat([hubIndex]);
     this.items = null; this.syn = {}; this.loading = null; this.active = -1; this.escCount = 0; this.options = [];
     var id = 'ygg-sb-' + (++uid);
     var inp = this.input;
@@ -74,8 +78,9 @@
       self.items = [];
       ok.forEach(function (arr) { (arr || []).forEach(function (it) {
         if (!it || !it.t || !it.u) return;
-        var n = norm(it.t + ' ' + (it.c || ''));
-        self.items.push({ t: it.t, u: it.u, c: it.c || '', site: it.site || '', lang: it.lang || '', n: n, cho: chosung(n) });
+        var n = norm(it.t + ' ' + (it.c || '') + ' ' + (it.k || ''));
+        self.items.push({ t: it.t, u: it.u, c: it.c || '', site: it.site || '', lang: it.lang || '', n: n, cho: chosung(n),
+          svc: !!it.svc });
       }); });
     });
     return this.loading;
@@ -130,12 +135,14 @@
       list.appendChild(this.option('전체 목록 → 계산기 홈', this.home, 'ygg-search__all'));
       return this.open(0);
     }
-    var res = this.match(q).slice(0, MAX - 1);
-    if (!res.length) {
+    var hits = this.match(q).slice(0, MAX - 1);
+    var res = hits;
+    if (!hits.length) {
       var li = document.createElement('li');
       li.className = 'ygg-search__empty'; li.setAttribute('role', 'presentation');
       li.textContent = "검색 결과가 없어요. '연봉'이나 '전세대출'로 찾아보세요.";
       list.appendChild(li);
+      res = (this.items || []).filter(function (it) { return it.svc; }).slice(0, MAX - 1);
     }
     var groups = {}, order = [];
     var self = this;
@@ -151,7 +158,7 @@
       wrap.appendChild(ul); list.appendChild(wrap);
     });
     list.appendChild(this.option('모든 결과 보기 → 계산기 홈', this.home, 'ygg-search__all'));
-    this.open(res.length);
+    this.open(hits.length);
   };
 
   Search.prototype.option = function (text, url, cls) {
