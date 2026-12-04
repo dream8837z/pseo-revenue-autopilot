@@ -13,12 +13,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
+# plan 7.4: own concurrency group, never cancel a run in progress (a cancelled Pages deploy is worse than a queued one)
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   build-and-audit:
+    # plan 7.6 kill switch
+    if: vars.AUTOPILOT_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -101,19 +108,6 @@ jobs:
           path: data/last_good
           key: pseo-lastgood-v2-${{ github.run_id }}
 
-      - name: Keep-Alive monthly sync heartbeat (prevents GitHub 60-day cron pause)
-        if: github.event_name == 'schedule'
-        run: |
-          DAY=$(date -u +%d)
-          if [ "$DAY" = "01" ] || [ "$DAY" = "15" ]; then
-            mkdir -p data
-            printf '{"last_auto_sync_utc":"%s","status":"ok"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > data/sync_status.json
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/sync_status.json
-            git diff --cached --quiet || (git commit -m "chore: automated bi-monthly keep-alive sync [skip ci]" && git push)
-          fi
-
       - name: Save index policy state
         if: always() && hashFiles('data/page_hashes.json') != ''
         uses: actions/cache/save@v4
@@ -131,7 +125,7 @@ jobs:
 
   deploy-pages:
     needs: build-and-audit
-    if: needs.build-and-audit.outputs.deploy == 'true'
+    if: vars.AUTOPILOT_PAUSED != 'true' && needs.build-and-audit.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

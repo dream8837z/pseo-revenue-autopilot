@@ -189,7 +189,18 @@ def _write_assets(dist_dir: Path) -> None:
     var mEl = root.querySelector('[name="months"]');
     var rEl = root.querySelector('[name="rate"]');
     var typeEl = root.querySelector('[name="repayment"]');
+    var outs = ['monthly', 'interest', 'total'].map(function (k) { return root.querySelector('[data-out="' + k + '"]'); });
+    // N-01: an amount or term that fails validation (empty, unreadable, outside data-min~data-max) shows '—',
+    // never a result computed from a substituted value
+    function invalid() {
+      var mv = mEl.value, lo = mEl.getAttribute('data-min'), hi = mEl.getAttribute('data-max');
+      if (pEl.value === '' || !isFinite(Number(pEl.value)) || Number(pEl.value) <= 0) return true;
+      if (mv === '' || !isFinite(Number(mv)) || Number(mv) <= 0) return true;
+      if ((lo !== null && Number(mv) < Number(lo)) || (hi !== null && Number(mv) > Number(hi))) return true;
+      return rEl.value === '' || !isFinite(Number(rEl.value));
+    }
     function update() {
+      if (invalid()) { outs.forEach(function (o) { o.textContent = '—'; }); return; }
       var p = Math.max(0, Number(pEl.value || 0));
       var m = Math.max(1, Number(mEl.value || 12));
       var mr = Math.max(0, Number(rEl.value || 0)) / 100 / 12;

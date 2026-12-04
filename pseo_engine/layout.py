@@ -258,6 +258,8 @@ class _FieldRewriter:
             if unit:
                 label_html = _esc(main)
                 hint = f"단위: {unit}" if self.lang == "ko" else f"Unit: {unit}"
+                if self.lang == "ko" and kind == "period" and 'data-unit="month"' in period:
+                    hint = "개월 수 또는 30년처럼 입력"  # N-02: a bare '30' is 30 months; say how to type years
             attrs += f' aria-describedby="{fid}-hint"' if hint else ""
         out = f'<div class="field"><label for="{fid}">{label_html}</label><{tag} id="{fid}"{attrs}>'
         if hint:
@@ -313,18 +315,9 @@ def _rewrite_fields(body: str, lang: str) -> str:
 
 
 def _clean_style(m: re.Match) -> str:
-    keep = []
-    for decl in m.group(1).split(";"):
-        if ":" not in decl:
-            continue
-        prop, val = (x.strip() for x in decl.split(":", 1))
-        if prop == "display" and val == "none":
-            keep.append("display:none")
-        elif prop in {"height", "background"} and val.startswith("#"):
-            keep.append(f"{prop}:{val}")
-        elif prop == "height":
-            keep.append(f"height:{val}")
-    return f' style="{";".join(keep)}"' if keep else ""
+    """B1: authored body markup never keeps an inline style (not even part of one). Colours come from
+    pseo.css token classes only, so light and dark themes keep their contrast; scripts set runtime state."""
+    return ""
 
 
 def _wrap_tables(body: str, lang: str) -> str:
@@ -447,7 +440,7 @@ def footer_html(bp: str, lang: str, as_of: str) -> str:
         '<footer class="ygg-footer" lang="ko">\n'
         f'  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">서비스</h2><ul>{svc}</ul></nav>\n'
         f'  <nav class="ft-info" aria-labelledby="ft-info"><h2 id="ft-info">사이트 정보</h2><ul>{info}</ul></nav>\n'
-        '  <p>일부 링크는 제휴 링크이며 수수료를 받을 수 있습니다. <a class="inline" href="/about.html#affiliate">제휴 링크 정책</a></p>\n'
+        '  <p>일부 링크는 제휴 링크이며 수수료를 받을 수 있습니다. <a class="inline" href="/about.html#affiliate">자세히 보기</a></p>\n'
         f"  <p class=\"ymyl-disclaimer\">출처: 금융감독원, 국세청 · 기준일 {_esc(as_of)}</p>\n"
         "</footer>"
     )

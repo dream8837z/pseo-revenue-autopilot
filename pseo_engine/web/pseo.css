@@ -91,3 +91,11 @@ pre,code{font-family:var(--mono)}
 }
 /* D9: hub card descriptions are already whole phrases; show them in full instead of the 2-line clamp */
 .rep-cards .card__desc{display:block;overflow:visible;-webkit-line-clamp:none}
+/* B1: tools/* and en-tools/* widgets. No inline style in the markup; every colour is a token, so light and dark
+   both keep text >= 4.5:1 (text on surface 16.76 / 14.72, text on surface-2 15.86 / 13.46). */
+.tool-actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.tool-actions [hidden]{display:none}
+.tool-status{margin:0;font-weight:700;color:var(--text)}
+.field textarea.tool-output{background:var(--surface);color:var(--text)}
+.tool-diff{margin:0;min-height:96px;padding:var(--s4);border:1px solid var(--border-input);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--text);font:var(--fs-sm)/1.5 var(--mono);overflow-x:auto;white-space:pre}
+.tool-swatch{height:44px;border:1px solid var(--border-input);border-radius:var(--radius-sm)}
