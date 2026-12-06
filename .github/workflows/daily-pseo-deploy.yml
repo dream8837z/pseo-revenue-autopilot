@@ -11,6 +11,11 @@ on:
     # R-19: 1월 1일 00:17 KST 재빌드(연도·요율 파일 전환)
     - cron: "17 15 31 12 *"
   workflow_dispatch:
+    inputs:
+      learn_rejection:
+        description: "AdSense 반려 사유 원문 (예: 가치가 별로 없는 콘텐츠)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -55,21 +60,25 @@ jobs:
           restore-keys: |
             pseo-lastgood-v2-
 
-      # P-11: content-hash dates and 4-week deprecated sitemap state (R-05, R-14), never committed.
+      # P-11: content-hash dates, deprecated sitemap state, and AdSense Guardian policy/ledger cache.
       - name: Restore index policy state
         uses: actions/cache/restore@v4
         with:
           path: |
             data/page_hashes.json
             data/deprecated_until.json
-          key: pseo-hashes-v2-${{ github.run_id }}
+            data/adsense_guardian_policy.json
+            data/adsense_learning_ledger.json
+          key: pseo-hashes-v3-${{ github.run_id }}
           restore-keys: |
+            pseo-hashes-v3-
             pseo-hashes-v2-
 
       - name: Fetch public data, build pages & run SEO audit
         id: build
         env:
           DRY_RUN: "false"
+          LEARN_REJECTION: ${{ github.event.inputs.learn_rejection || '' }}
           SITE_NAME: ${{ vars.SITE_NAME || '핀툴랩' }}
           SITE_URL: ${{ vars.SITE_URL || 'https://dream8837z.github.io/pseo-revenue-autopilot' }}
           CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
@@ -90,6 +99,9 @@ jobs:
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           ENABLE_X_AUTOPOST: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
         run: |
+          if [ -n "${LEARN_REJECTION:-}" ]; then
+            python3 -m pseo_engine learn-rejection --reason "$LEARN_REJECTION"
+          fi
           set +e
           python3 -m pseo_engine run
           rc=$?
@@ -115,13 +127,15 @@ jobs:
           key: pseo-lastgood-v2-${{ github.run_id }}
 
       - name: Save index policy state
-        if: always() && hashFiles('data/page_hashes.json') != ''
+        if: always() && (hashFiles('data/page_hashes.json') != '' || hashFiles('data/adsense_guardian_policy.json') != '')
         uses: actions/cache/save@v4
         with:
           path: |
             data/page_hashes.json
             data/deprecated_until.json
-          key: pseo-hashes-v2-${{ github.run_id }}
+            data/adsense_guardian_policy.json
+            data/adsense_learning_ledger.json
+          key: pseo-hashes-v3-${{ github.run_id }}
 
       - name: Upload GitHub Pages artifact
         if: steps.build.outputs.deploy == 'true'

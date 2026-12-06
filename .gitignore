@@ -11,3 +11,6 @@ data/page_hashes.json
 data/deprecated_until.json
 data/index_summary.json
 data/evolution_state.json
+data/adsense_guardian_policy.json
+data/adsense_learning_ledger.json
+data/adsense_guardian_report.json

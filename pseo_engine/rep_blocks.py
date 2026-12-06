@@ -182,6 +182,59 @@ def _guide_links_section(guides: list[tuple[str, str]]) -> str:
 def deposit_rep_block(deposits: list[Any], as_of: str, is_live: bool, *, amount: int = 50_000_000) -> str:
     top = sorted(deposits, key=lambda p: p.max_rate_pct, reverse=True)[:10]
     rate = top[0].max_rate_pct if top else 3.0
+    if amount >= 100_000_000:
+        ex12 = calculate_deposit(amount, 12, rate, "general")
+        ex_half = calculate_deposit(50_000_000, 12, rate, "general")
+        unique = ""
+        if top and is_live:
+            term_rows = []
+            chart_cols = []
+            for m in (6, 12, 24, 36):
+                r_m = calculate_deposit(amount, m, rate, "general")
+                term_rows.append(
+                    f"<tr><td>{m}개월</td>"
+                    f'<td class="num">{_won(r_m.gross_interest_krw)}</td>'
+                    f'<td class="num">{_won(r_m.tax_krw)}</td>'
+                    f'<td class="num">{_won(r_m.net_interest_krw)}</td>'
+                    f'<td class="num">{_won(r_m.maturity_amount_krw)}</td></tr>'
+                )
+                cls = "ygg-bar" if m == 12 else ("ygg-bar--ok" if m >= 24 else "ygg-bar--muted")
+                chart_cols.append((f"{m}개월", float(r_m.net_interest_krw), _man_label(r_m.net_interest_krw) + "원", cls))
+            chart = column_chart_svg(
+                f"1억 원 거치식 예금 만기별 세후 이자 추이 (연 {rate:.2f}%)",
+                chart_cols,
+                caption=f"일반과세 15.4% 원천징수 후 단리 환산 ({as_of})",
+            )
+            unique = (
+                '<section class="card" data-unique-block="deposit-1eok-strategy">'
+                "<h2>1억 원 정기예금 만기별·분산예치 전략 비교</h2>"
+                f"{chart}"
+                '<div class="table-wrap table-wrap--wide" tabindex="0" role="region" aria-label="1억 원 예금 만기별 비교표">'
+                f"<table><caption>연 {rate:.2f}% 일반과세 15.4% 가정 · 기준일 {esc(as_of)}</caption>"
+                "<thead><tr><th>예치 기간</th><th>세전 이자</th><th>이자소득세</th><th>세후 수령 이자</th><th>만기 총 수령액</th></tr></thead>"
+                f"<tbody>{''.join(term_rows)}</tbody></table></div></section>"
+            )
+        guides = _guide_links_section([
+            ("deposit-vs-saving-guide.html", "예금 vs 적금 실질 수익률 비교와 과세유형 선택 가이드"),
+            ("isa-dca-compound-guide.html", "ISA·연금저축 적립식 복리와 세제혜택 비교 가이드"),
+        ])
+        return unique + f"""
+<section class="card" id="example"><h2>1억 원 분산예치·과세 시뮬레이션 예시</h2>
+<p>1억 원을 연 {rate:.2f}%로 12개월 한 계좌에 넣으면 세전 이자는 {_won(ex12.gross_interest_krw)}, 세후 이자는 {_won(ex12.net_interest_krw)}이며 만기 총액은 원금과 이자를 합쳐 1억 원을 초과합니다. 반면 서로 다른 두 금융회사에 5,000만 원씩 나누어 예치하면 계좌당 세후 이자 {_won(ex_half.net_interest_krw)}가 발생해 원리금 합산이 각각 1억 원 한도 안에서 보호됩니다.</p></section>
+<section class="card" id="cautions"><h2>고액 거치식 예금 가입 전 확인사항</h2><ul>
+<li>예금자보호법상 금융회사별 1인당 보호 한도는 원금과 소정의 이자를 합쳐 1억 원까지이므로, 이자 포함 초과분 보호를 원하면 은행을 나누어 예치하는 편이 안전합니다.</li>
+<li>연간 타 이자·배당소득을 합산해 2,000만 원을 넘으면 금융소득종합과세 대상이 되므로 만기 연도 귀속 시점을 분산해 두는 것이 유리합니다.</li>
+<li>만기 전 급전이 필요할 경우 전액 해지보다 일부해지 가능 상품이나 분할 예치를 활용하면 약정이율 손실을 줄일 수 있습니다.</li></ul></section>
+{_source_table([
+    ("정기예금 최고금리", "금융감독원 금융상품통합비교공시", as_of),
+    ("예금자보호 한도 기준", "예금보험공사", "2026-01-01"),
+    ("금융소득종합과세 기준", "국세청 소득세법", "2026-01-01"),
+])}
+<section class="card" id="method"><h2>만기별 환산 및 과세 계산 원리</h2>
+<p>단리 예치 시 기간별 세전 이자는 원금 1억 원 × 연이율 × (예치 개월 ÷ 12)로 산출합니다. 원천징수 단계에서는 일반과세 15.4%(소득세 14% + 지방소득세 1.4%)를 차감하고, 세금우대·비과세 종합저축 대상자는 자격 요건을 충족한 계좌 한도 내에서 낮은 세율을 적용해 실수령액을 구합니다.</p></section>
+{guides}
+"""
+
     ex = calculate_deposit(amount, 12, rate, "general")
     chart = ""
     if top:
@@ -209,7 +262,7 @@ def deposit_rep_block(deposits: list[Any], as_of: str, is_live: bool, *, amount:
             "<thead><tr><th>순위</th><th>금융회사</th><th>상품</th><th>기본</th><th>최고</th></tr></thead>"
             f"<tbody>{rows}</tbody></table></div></section>"
         )
-    amt_txt = "1억 원" if amount == 100_000_000 else f"{amount // 10_000:,}만 원"
+    amt_txt = f"{amount // 10_000:,}만 원"
     guides = _guide_links_section([
         ("deposit-vs-saving-guide.html", "예금 vs 적금 실질 수익률 비교와 과세유형 선택 가이드"),
         ("isa-dca-compound-guide.html", "ISA·연금저축 적립식 복리와 세제혜택 비교 가이드"),
@@ -272,6 +325,60 @@ def saving_rep_block(savings: list[Any], as_of: str) -> str:
 
 
 def loan_rep_block(amount: int, months: int, label: str, as_of: str) -> str:
+    if amount >= 500_000_000 and months == 240:
+        years = months // 12
+        ei = calculate_loan(amount, months, 4.0, "equal_installment")
+        ep = calculate_loan(amount, months, 4.0, "equal_principal")
+        bl = calculate_loan(amount, months, 4.0, "bullet")
+        methods = [
+            ("원리금균등", ei, "ygg-bar"),
+            ("원금균등", ep, "ygg-bar--ok"),
+            ("만기일시", bl, "ygg-bar--warn"),
+        ]
+        m_rows = []
+        chart_cols = []
+        for m_name, res, cls in methods:
+            annual_burden = res.first_month_payment_krw * 12
+            req_income = round(annual_burden / 0.40)
+            m_rows.append(
+                f"<tr><td>{esc(m_name)}</td>"
+                f'<td class="num">{_won(res.first_month_payment_krw)}</td>'
+                f'<td class="num">{_won(res.total_interest_krw)}</td>'
+                f'<td class="num">{_won(annual_burden)}</td>'
+                f'<td class="num">{_man_label(req_income)}원</td></tr>'
+            )
+            chart_cols.append((m_name, float(res.total_interest_krw), _man_label(res.total_interest_krw) + "원", cls))
+        chart = column_chart_svg(
+            f"5억 원 {years}년 상환방식별 총 이자 비교 (연 4.0%)",
+            chart_cols,
+            caption="원금균등은 초기 납입이 크고 총 이자가 가장 적으며 만기일시는 총 이자 부담이 큽니다",
+        )
+        guides = _guide_links_section([
+            ("mortgage-repayment-guide.html", "주택담보대출 원리금균등·원금균등·만기일시 상환 총이자 비교"),
+            ("jeonse-vs-wolse-guide.html", "전세대출 vs 월세 손익분기점 및 전환율 계산 가이드"),
+        ])
+        return f"""
+<section class="card" data-unique-block="loan-5eok-dsr-strategy"><h2>5억 원 20년 주담대 상환방식·DSR 40% 역산 비교 (연 4.0%)</h2>
+{chart}
+<div class="table-wrap table-wrap--wide" tabindex="0" role="region" aria-label="상환방식별 DSR 추정 비교표">
+<table><caption>타 부채 없음 · 첫해 월 상환액×12 ÷ 0.40 기준 추정</caption>
+<thead><tr><th>상환 방식</th><th>첫달 납입액</th><th>총 누적 이자</th><th>연간 원리금</th><th>DSR 40% 필요 연봉</th></tr></thead>
+<tbody>{''.join(m_rows)}</tbody></table></div></section>
+<section class="card" id="example"><h2>원금균등 vs 원리금균등 이자 절감 예시</h2>
+<p>5억 원을 연 4.0%로 20년 상환할 때 원리금균등 첫달 납입액은 {_won(ei.first_month_payment_krw)}, 총 이자는 {_won(ei.total_interest_krw)}입니다. 반면 원금균등은 첫달 {_won(ep.first_month_payment_krw)}으로 시작해 매달 부담이 줄며 총 이자는 {_won(ep.total_interest_krw)}로 원리금균등보다 {_won(ei.total_interest_krw - ep.total_interest_krw)} 적습니다.</p></section>
+<section class="card" id="cautions"><h2>DSR 규제·20년 vs 30년 만기 유의사항</h2><ul>
+<li>스트레스 DSR 제도에서는 약정금리에 가산금리를 얹어 한도를 산정하므로 실제 승인 가능 한도는 위 표의 단순 연봉 기준보다 낮게 나올 수 있습니다.</li>
+<li>20년 만기는 30년 만기보다 월 납입 부담이 커서 DSR 비율이 빠르게 올라가는 대신 총 누적 이자를 크게 줄일 수 있습니다.</li>
+<li>중도상환수수료 면제 비율(보통 연간 최초 대출금의 10% 내외)을 활용하면 원리금균등으로 출발해 여유 자금을 상환해도 이자 절감 효과를 볼 수 있습니다.</li></ul></section>
+{_source_table([
+    ("주담대 공시 금리", "금융감독원 금융상품통합비교공시", as_of),
+    ("DSR 규제 비율", "금융위원회 가계부채 관리기준", "2026-01-01"),
+])}
+<section class="card" id="method"><h2>DSR 역산 및 상환방식 산출 공식</h2>
+<p>필요 연소득은 (첫해 월 상환액 × 12) ÷ 0.40으로 역산해 총부채원리금상환비율 40% 상한 통과 최소 소득을 추정합니다. 원금균등은 매달 원금 5억 원 ÷ 240개월에 잔여 원금 월이자를 더해 시간이 지날수록 상환액이 감소합니다.</p></section>
+{guides}
+"""
+
     rows = []
     chart_cols = []
     for r in (3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0):

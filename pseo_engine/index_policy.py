@@ -537,7 +537,7 @@ def apply_index_policy(
     files = {
         str(p.relative_to(dist)): p
         for p in sorted(dist.rglob("*.html"))
-        if not (p.parent == dist and p.name.startswith(("google", "naver")))
+        if not (p.parent == dist and (p.name.startswith(("google", "naver")) or p.name == "status.html"))
     }
     pages = {rel: p.read_text(encoding="utf-8") for rel, p in files.items()}
     try:
