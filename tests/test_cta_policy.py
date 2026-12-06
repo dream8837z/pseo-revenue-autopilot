@@ -35,11 +35,12 @@ def _build(env: dict[str, str]) -> tuple[tempfile.TemporaryDirectory, Path]:
 
 class TestResolve(unittest.TestCase):
     def test_default_is_single_fallback(self) -> None:
+        self.assertEqual(aff_policy.render_box("loan", "loan", env={}), "")
         link = aff_policy.resolve("loan", "loan", env={})
         self.assertIn(link.href, aff_policy.FALLBACK_LINKS)
         self.assertEqual(link.label, aff_policy.FALLBACK_LABEL)
         self.assertEqual(link.kind, "coupang")
-        box = aff_policy.render_box("loan", "loan", env={})
+        box = aff_policy.render_box("loan", "loan", env={"MONETIZATION_MODE": "monetize"})
         self.assertEqual(len(re.findall(r"<a\b", box)), 1)
 
     def test_fin_cpa_domains_dropped_without_review(self) -> None:
@@ -57,7 +58,11 @@ class TestResolve(unittest.TestCase):
                 self.assertEqual(aff_policy.resolve("life", "auto", fin_cpa=fin, env=env2).kind, "coupang")
 
     def test_fin_cpa_rendered_with_review_number(self) -> None:
-        env = {"AFF_FIN_REVIEW_NO": "여신금융협회 심의필 제2026-123호", "AFF_FIN_ADVERTISER_OK": "true"}
+        env = {
+            "MONETIZATION_MODE": "monetize",
+            "AFF_FIN_REVIEW_NO": "여신금융협회 심의필 제2026-123호",
+            "AFF_FIN_ADVERTISER_OK": "true",
+        }
         box = aff_policy.render_box("salary-tax", "salary", fin_cpa=aff_policy.MONEY_CARD, env=env)
         self.assertIn("iryan.kr", box)
         self.assertIn("제2026-123호", box)
@@ -79,10 +84,24 @@ class TestResolve(unittest.TestCase):
         self.assertEqual(link.label, "생활용품 보기")
 
 
+class TestBuiltSiteAdSenseReview(unittest.TestCase):
+    def test_default_adsense_review_has_zero_aff_boxes(self) -> None:
+        tmp, dist = _build(_clean_env())
+        try:
+            for path in html_files(dist):
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn('class="aff-box"', text, path)
+                self.assertNotIn("coupang.com", text, path)
+        finally:
+            tmp.cleanup()
+
+
 class TestBuiltSite(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls._tmp, cls.dist = _build(_clean_env())
+        env = _clean_env()
+        env["MONETIZATION_MODE"] = "monetize"
+        cls._tmp, cls.dist = _build(env)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -139,7 +158,7 @@ class TestBuiltSite(unittest.TestCase):
 class TestBuiltSiteWithReview(unittest.TestCase):
     def test_fin_cpa_only_with_both_env(self) -> None:
         env = _clean_env()
-        env.update({"AFF_FIN_REVIEW_NO": "제2026-777호", "AFF_FIN_ADVERTISER_OK": "true"})
+        env.update({"MONETIZATION_MODE": "monetize", "AFF_FIN_REVIEW_NO": "제2026-777호", "AFF_FIN_ADVERTISER_OK": "true"})
         tmp, dist = _build(env)
         try:
             salary = next((dist / "salary").glob("*.html")).read_text(encoding="utf-8")

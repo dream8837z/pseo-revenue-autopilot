@@ -146,6 +146,8 @@ def generate_ultra_expansion_pages(
     dca_specs = [(m, y, r) for m in (300_000, 500_000, 1_000_000, 2_000_000, 3_000_000) for y in (10, 20, 30) for r in (7, 10)]
     dca_links = [(f"월 {fmt_manwon_fn(m)} {y}년 연{r}% 복리", f"invest/dca-{m // 10_000}man-{y}y-{r}pct.html") for m, y, r in dca_specs]
     hubs["invest"].extend(dca_links)
+    from pseo_engine.rep_blocks import rep_block_for
+
     for m, y, r in dca_specs:
         rel = f"invest/dca-{m // 10_000}man-{y}y-{r}pct.html"
         url = f"{cfg.site_url}/{rel}"
@@ -156,6 +158,11 @@ def generate_ultra_expansion_pages(
             ("월 적립식 투자(DCA)의 장점은?", "주가 등락에 관계없이 매월 일정 금액을 매수해 평균 매입 단가를 낮추는 코스트 애버리징 효과를 얻을 수 있습니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in sibling_window(dca_links, rel))
+        mr = (r / 100) / 12
+        n_mo = y * 12
+        fv_val = m * (((1 + mr) ** n_mo - 1) / mr)
+        pr_val = m * n_mo
+        gain_val = max(0.0, fv_val - pr_val)
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#invest-hub">투자·복리 계산기</a> › 월 {esc_fn(fmt_manwon_fn(m))} {y}년</nav>
 <h1>{esc_fn(title)}</h1>
@@ -169,11 +176,12 @@ def generate_ultra_expansion_pages(
     <div class="field"><label>예상 연 수익률 (%)</label><input type="number" name="rate" value="{r}" step="0.5"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">총 납입 원금</div><div class="metric-value" data-out="principal">-</div></div>
-    <div class="metric-box"><div class="metric-label">복리 투자 수익</div><div class="metric-value" data-out="gain">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">최종 예상 자산</div><div class="metric-value" data-out="fv">-</div></div>
+    <div class="metric-box"><div class="metric-label">총 납입 원금</div><div class="metric-value" data-out="principal">{round(pr_val):,}원</div></div>
+    <div class="metric-box"><div class="metric-label">복리 투자 수익</div><div class="metric-value" data-out="gain">{round(gain_val):,}원</div></div>
+    <div class="metric-box highlight"><div class="metric-label">최종 예상 자산</div><div class="metric-value" data-out="fv">{round(fv_val):,}원</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {affiliate_box_fn("savings", "invest")}
 {faq_html}
 <section class="card"><h2>다른 금액·기간 복리 계산기</h2><div class="link-grid">{related}</div></section>
@@ -199,6 +207,8 @@ def generate_ultra_expansion_pages(
             ("물타기 전 반드시 확인할 점은?", "단순 평단가 낮추기보다 기업의 실적 추이와 손절·분할매수 비중 계획을 먼저 점검해야 합니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in avg_links[:12] if h != rel)
+        avg_amt = p1 * 100 + p2 * 100
+        avg_px = round(avg_amt / 200)
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#invest-hub">투자·복리 계산기</a> › 주식 물타기</nav>
 <h1>{esc_fn(title)}</h1>
@@ -213,11 +223,12 @@ def generate_ultra_expansion_pages(
     <div class="field"><label>추가 매수 수량 (주)</label><input type="number" name="q2" value="100" step="10"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box highlight"><div class="metric-label">최종 평균 단가</div><div class="metric-value" data-out="avg">-</div></div>
-    <div class="metric-box"><div class="metric-label">총 보유 수량</div><div class="metric-value" data-out="qty">-</div></div>
-    <div class="metric-box"><div class="metric-label">총 매수 금액</div><div class="metric-value" data-out="amt">-</div></div>
+    <div class="metric-box highlight"><div class="metric-label">최종 평균 단가</div><div class="metric-value" data-out="avg">{avg_px:,}원</div></div>
+    <div class="metric-box"><div class="metric-label">총 보유 수량</div><div class="metric-value" data-out="qty">200주</div></div>
+    <div class="metric-box"><div class="metric-label">총 매수 금액</div><div class="metric-value" data-out="amt">{avg_amt:,}원</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 구간 주식 물타기 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -261,6 +272,7 @@ def generate_ultra_expansion_pages(
     <div class="metric-box"><div class="metric-label">아파트 일반 평형</div><div class="metric-value" data-out="supply">약 {round(py * 1.32)}평형</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 아파트 면적 평수 변환</h2><div class="link-grid">{related}</div></section>
 """
@@ -324,6 +336,8 @@ def generate_ultra_expansion_pages(
 
     for cm, kg in body_specs:
         bmi = kg / ((cm / 100) ** 2)
+        bmr_val = round(10 * kg + 6.25 * cm - 5 * 30 + 5)
+        tdee_val = round((10 * kg + 6.25 * cm - 5 * 30 + 5) * 1.375)
         # KR
         rel_kr = f"convert/bmi-kr-{cm}cm-{kg}kg.html"
         url_kr = f"{cfg.site_url}/{rel_kr}"
@@ -348,10 +362,11 @@ def generate_ultra_expansion_pages(
   </div>
   <div class="result-strip">
     <div class="metric-box highlight"><div class="metric-label">BMI 지수</div><div class="metric-value" data-out="bmi">{bmi:.1f}</div></div>
-    <div class="metric-box"><div class="metric-label">기초대사량 (BMR)</div><div class="metric-value" data-out="bmr">-</div></div>
-    <div class="metric-box"><div class="metric-label">유지 칼로리 (TDEE)</div><div class="metric-value" data-out="tdee">-</div></div>
+    <div class="metric-box"><div class="metric-label">기초대사량 (BMR)</div><div class="metric-value" data-out="bmr">{bmr_val} kcal</div></div>
+    <div class="metric-box"><div class="metric-label">유지 칼로리 (TDEE)</div><div class="metric-value" data-out="tdee">{tdee_val} kcal/day</div></div>
   </div>
 </section>
+{rep_block_for(rel_kr)}
 {faq_html}
 <section class="card"><h2>다른 체형 BMI·칼로리 계산기</h2><div class="link-grid">{related_kr}</div></section>
 """
@@ -387,8 +402,8 @@ def generate_ultra_expansion_pages(
   </div>
   <div class="result-strip">
     <div class="metric-box highlight"><div class="metric-label">BMI Score</div><div class="metric-value" data-out="bmi">{bmi:.1f}</div></div>
-    <div class="metric-box"><div class="metric-label">Basal Metabolic Rate</div><div class="metric-value" data-out="bmr">-</div></div>
-    <div class="metric-box"><div class="metric-label">Maintenance Calories</div><div class="metric-value" data-out="tdee">-</div></div>
+    <div class="metric-box"><div class="metric-label">Basal Metabolic Rate</div><div class="metric-value" data-out="bmr">{bmr_val} kcal</div></div>
+    <div class="metric-box"><div class="metric-label">Maintenance Calories</div><div class="metric-value" data-out="tdee">{tdee_val} kcal/day</div></div>
   </div>
 </section>
 {faq_html_en}

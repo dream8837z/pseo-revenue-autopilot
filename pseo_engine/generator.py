@@ -12,14 +12,14 @@ from typing import Any
 
 import hashlib
 
-from pseo_engine import hubs, layout, taxonomy
+from pseo_engine import guides, hubs, layout, taxonomy
 from pseo_engine.aff_policy import FinCpa
 from pseo_engine.aff_policy import render_box as render_aff_box
 from pseo_engine.calculators import calculate_deposit, calculate_loan, calculate_saving
 from pseo_engine.config import SiteConfig
 from pseo_engine.index_policy import HashRun, apply_index_policy
 from pseo_engine.rates import site_year
-from pseo_engine.rep_blocks import REPRESENTATIVES, deposit_rep_block, loan_rep_block
+from pseo_engine.rep_blocks import REPRESENTATIVES, deposit_rep_block, loan_rep_block, rep_block_for
 from pseo_engine.extra_pages import EXTRA_WIDGET_JS, generate_extra_pages
 from pseo_engine.fetchers import FinancialProduct, SubsidyProgram
 from pseo_engine.mega_expansion import MEGA_EXPANSION_JS, generate_mega_expansion_pages
@@ -466,7 +466,7 @@ def generate_site(
   <h2>{site_year()} 시중은행·인터넷은행 정기예금 금리 비교표</h2>
   {_build_product_table(deposits, "기본 금리")}
 </section>
-{deposit_rep_block(deposits, data_as_of, not is_sample_data) if rel_path == REPRESENTATIVES["deposit"] else ""}
+{rep_block_for(rel_path, as_of=data_as_of, is_live=not is_sample_data, deposits=deposits)}
 
 {_affiliate_box("savings", "deposit")}
 
@@ -577,6 +577,7 @@ def generate_site(
   <h2>{site_year()} 은행별 고금리 적금 비교표</h2>
   {_build_product_table(savings, "기본 금리")}
 </section>
+{rep_block_for(rel_path, as_of=data_as_of, is_live=not is_sample_data, savings=savings)}
 
 {_affiliate_box("savings", "saving")}
 
@@ -698,7 +699,7 @@ def generate_site(
   <h2>{site_year()} 은행별 {_esc(label)} 금리 비교표</h2>
   {_build_product_table(prods, "최저 금리")}
 </section>
-{loan_rep_block(amt, months, label, data_as_of) if rel_path == REPRESENTATIVES["loan"] else ""}
+{rep_block_for(rel_path, as_of=data_as_of, is_live=not is_sample_data)}
 
 {_affiliate_box("loan", "loan")}
 
@@ -790,6 +791,7 @@ def generate_site(
                     ),
                 ]
             )
+            default_matched = sum(1 for s in matched if 100 <= _infer_max_income_pct(s.eligibility))
             body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#subsidy-hub">보조금24 진단</a> › {_esc(r_kr)} {_esc(g_kr)}</nav>
 <h1>{_esc(title)}</h1>
@@ -801,24 +803,27 @@ def generate_site(
   <h2>30초 {_esc(r_kr)} {_esc(g_kr)} 보조금 자격 자가진단</h2>
   <div class="calc-grid">
     <div class="field"><label>만 나이 (세)</label><input type="number" name="age" value="30" min="0" max="100"></div>
-    <div class="field"><label>가구 기준 중위소득 구간 (%)</label>
+    <div class="field"><label>가구 기준 중위소득 비율 (%)</label>
       <select name="income">
-        <option value="60">중위소득 60% 이하</option>
+        <option value="60">중위소득 비율 60% 이하</option>
         <option value="100" selected>중위소득 비율 100% 이하</option>
-        <option value="150">중위소득 150% 이하</option>
-        <option value="200">중위소득 150% 초과 (보편지원 중심)</option>
+        <option value="150">중위소득 비율 150% 이하</option>
+        <option value="200">중위소득 비율 150% 초과 (보편지원 중심)</option>
       </select>
     </div>
   </div>
-  <div class="metric-box highlight" style="margin-top:14px;">
-    <div class="metric-label">진단 결과 요약</div>
-    <div class="metric-value" style="font-size:1rem;font-weight:700;" data-out="match-summary">조건을 선택하면 맞춤 혜택 검토 결과가 표시됩니다.</div>
+  <div class="result-strip">
+    <div class="metric-box highlight">
+      <div class="metric-label">진단 결과 요약</div>
+      <div class="metric-value tool-status" data-out="match-summary">현재 조건(만 30세, 중위소득 비율 100% 이하 구간) 기준 총 {len(matched)}건 중 {default_matched}건이 우선 검토 대상입니다.</div>
+    </div>
   </div>
-  <div style="margin-top:18px;">
+  <div>
     {cards_html}
   </div>
 </section>
 
+{rep_block_for(rel_path, as_of=data_as_of, is_live=not is_sample_data)}
 {_affiliate_box("gov-support", "subsidy")}
 
 {_adsense_slot(cfg, "subsidy-mid")}
@@ -1035,6 +1040,10 @@ def generate_site(
             (dist / "og").mkdir(exist_ok=True)
             for item in og_src.glob("*.jpg"):
                 (dist / "og" / item.name).write_bytes(item.read_bytes())
+
+    # 9. 금융·절세 심층 가이드 12편 + guides/index.html
+    for rel, g_title, g_desc, _cat in guides.build_guides(cfg, dist, as_of=data_as_of, is_sample_data=is_sample_data):
+        pages.append(GeneratedPage(rel, f"{cfg.site_url}/{rel}", g_title, g_desc, "guide"))
 
     # 10. 색인 정책(P-11: R-01~05·07·14): 실패는 배포 중단이 아니라 noindex/canonical + summary
     apply_index_policy(dist, cfg.site_url, cfg.data_dir, hash_run=hash_run)

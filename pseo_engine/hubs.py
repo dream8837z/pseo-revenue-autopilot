@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from pseo_engine import layout, taxonomy
+from pseo_engine import guides, layout, taxonomy
 from pseo_engine.aff_policy import render_box
 
 _TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
@@ -186,6 +186,25 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
             f'<ul class="tool-list">{links}</ul>'
             f'<a class="more-link" href="{href}">{esc(c["nav_label"])} 전체 보기</a></section>'
         )
+    guide_cards = []
+    for idx, gslug in enumerate(guides.HUB_FEATURED_SLUGS):
+        g = guides.GUIDES_BY_SLUG[gslug]
+        tid, did = f"hg-t-{idx}", f"hg-d-{idx}"
+        guide_cards.append(
+            f'<a class="card card--guide" href="{bp}/{esc(g.rel)}" '
+            f'aria-labelledby="{tid}" aria-describedby="{did}" data-cat="{esc(g.category)}">'
+            f'<span class="tag">{esc(g.tag)}</span>'
+            f'<h3 class="card__title" id="{tid}">{esc(g.card_title)}</h3>'
+            f'<p class="card__desc" id="{did}">{esc(g.card_desc)}</p>'
+            '<span class="card__cta">가이드 보기 &rarr;</span></a>'
+        )
+    guides_home_sec = (
+        '<section class="cat-section" id="guides-home" aria-labelledby="guides-home-h">'
+        '<h2 id="guides-home-h">금융·절세 심층 가이드</h2>'
+        f'<div class="guides-grid">{"".join(guide_cards)}</div>'
+        f'<a class="more-link" href="{bp}/guides/index.html">심층 가이드 전체 보기</a>'
+        "</section>"
+    )
     body = (
         '<nav class="ygg-breadcrumb" aria-label="현재 위치"><ol><li><a href="/" data-hit>핀툴랩</a></li>'
         '<li aria-current="page">계산기 홈</li></ol><a class="bc-mobile" href="/" data-hit>&lsaquo; 핀툴랩</a></nav>'
@@ -194,6 +213,7 @@ def build_home(cfg, dist: Path, tools: list[Tool], is_sample_data: bool = False)
         + _search_box(bp, f"{bp}/search-index.json", "home-q")
         + '<div class="card-grid card-grid--compact card-list home-cats">' + "".join(cards) + "</div>"
         + "".join(sections)
+        + guides_home_sec
         # F-12 / plan 5.1: English pages are not linked from the KO home (their URLs stay)
     )
     ld = [
@@ -256,6 +276,20 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
             )
         block += "</section>"
         group_html.append(block)
+    extra_guide_slugs = {
+        "gov-support": ("year-end-tax-refund-guide", "freelance-tax-guide"),
+        "convert-tools": ("auto-medical-customs-guide", "deposit-vs-saving-guide"),
+    }
+    cat_guides = [g for g in guides.GUIDES if g.category == slug]
+    if not cat_guides and slug in extra_guide_slugs:
+        cat_guides = [guides.GUIDES_BY_SLUG[s] for s in extra_guide_slugs[slug] if s in guides.GUIDES_BY_SLUG]
+    cat_guides_html = ""
+    if cat_guides:
+        glinks = "".join(f'<li><a href="{bp}/{esc(g.rel)}">{esc(g.h1)}</a></li>' for g in cat_guides)
+        cat_guides_html = (
+            '<section class="group" aria-labelledby="cat-guides-h">'
+            f'<h2 id="cat-guides-h">관련 심층 가이드</h2><ul class="tool-list">{glinks}</ul></section>'
+        )
     crumb = (
         '<nav class="ygg-breadcrumb" aria-label="현재 위치"><ol><li><a href="/" data-hit>핀툴랩</a></li>'
         f'<li><a href="{bp}/" data-hit>계산기 홈</a></li><li aria-current="page">{esc(cat["nav_label"])}</li></ol>'
@@ -270,6 +304,7 @@ def build_category(cfg, dist: Path, cat: dict, tools: list[Tool], as_of: str) ->
         + _search_box(bp, f"{bp}/category/{slug}/search-index.json", "cat-q")
         + (f'<div class="card-grid card-list rep-cards">{"".join(cards)}</div>' if cards else "")
         + "".join(group_html)
+        + cat_guides_html
         + render_box(slug, "hub")
     )
     ld = [
@@ -315,6 +350,16 @@ def search_rows(tools: list[Tool], bp: str) -> list[dict]:
             continue
         rows.append(
             {"t": _short(t.title, 30), "u": t.path, "c": taxonomy.BY_SLUG[t.slug]["nav_label"], "site": "pseo", "lang": t.lang}
+        )
+    for g in guides.GUIDES:
+        rows.append(
+            {
+                "t": _short(g.card_title, 30),
+                "u": f"{bp}/{g.rel}",
+                "c": taxonomy.BY_SLUG[g.category]["nav_label"],
+                "site": "pseo",
+                "lang": "ko",
+            }
         )
     return rows
 

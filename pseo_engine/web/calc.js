@@ -332,4 +332,45 @@
       }, 600);
     });
   });
+  // query-string restore for deep-linked / shared widget conditions (runs synchronously before widget init/bundles)
+  if (location.search) {
+    var qs = new URLSearchParams(location.search), qw = doc.querySelector('[data-widget]');
+    if (qw) Array.prototype.forEach.call(qw.querySelectorAll('input[name],select[name]'), function (f) {
+      var qv = qs.get(f.name);
+      if (qv !== null) f.value = qv;
+    });
+  }
+  // .share-bar link and summary copy
+  doc.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-share-copy]');
+    if (!btn) return;
+    var bar = btn.closest('.share-bar'), st = bar && bar.querySelector('.share-bar__status');
+    var ko = doc.documentElement.lang !== 'en', mode = btn.getAttribute('data-share-copy'), txt = '';
+    if (mode === 'url') {
+      var sp = new URLSearchParams(), w = doc.querySelector('[data-widget]');
+      if (w) Array.prototype.forEach.call(w.querySelectorAll('input[name],select[name]'), function (f) {
+        var v = f.value;
+        if (v !== '' && f.name) sp.set(f.name, v);
+      });
+      var q = sp.toString();
+      txt = location.origin + location.pathname + (q ? '?' + q : '');
+    } else {
+      var h1 = doc.querySelector('h1'), lines = [h1 ? h1.textContent.trim() : doc.title];
+      Array.prototype.forEach.call(doc.querySelectorAll('[data-widget] .metric-box'), function (b) {
+        var l = b.querySelector('.metric-label'), v = b.querySelector('.metric-value');
+        if (l && v) lines.push(l.textContent.trim() + ': ' + v.textContent.trim());
+      });
+      txt = lines.join('\n') + '\n' + location.href;
+    }
+    var msg = mode === 'url' ? (ko ? '조건 링크를 복사했어요.' : 'Link copied.') : (ko ? '결과 요약을 복사했어요.' : 'Summary copied.');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(function () {});
+    } else {
+      var ta = doc.createElement('textarea');
+      ta.value = txt; doc.body.appendChild(ta); ta.select();
+      try { doc.execCommand('copy'); } catch (err) {}
+      ta.remove();
+    }
+    if (st) st.textContent = msg;
+  });
 })();

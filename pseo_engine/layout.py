@@ -80,13 +80,28 @@ _STYLE_RE = re.compile(r'\sstyle="([^"]*)"')
 _SECTION_TAG_RE = re.compile(r"<(/?)section\b", re.I)
 
 # Quick-select chips (plan 3.3 .chip): widget -> input name -> [(label, value)]
-CHIPS: dict[tuple[str, str], list[tuple[str, int]]] = {
+CHIPS: dict[tuple[str, str], list[tuple[str, Any]]] = {
     ("deposit-calc", "principal"): [("1천만", 10_000_000), ("5천만", 50_000_000), ("1억", 100_000_000)],
     ("saving-calc", "monthly"): [("30만", 300_000), ("50만", 500_000), ("100만", 1_000_000)],
     ("loan-calc", "principal"): [("1억", 100_000_000), ("3억", 300_000_000), ("5억", 500_000_000)],
     # F-01: the term field is in months; year chips set 120/240/360 so '30년' is never read as 30 months
     ("loan-calc", "months"): [("10년", 120), ("20년", 240), ("30년", 360)],
     ("salary-calc", "salary"): [("3천만", 30_000_000), ("5천만", 50_000_000), ("7천만", 70_000_000)],
+    ("severance-calc", "monthly"): [("250만", 2_500_000), ("350만", 3_500_000), ("500만", 5_000_000)],
+    ("severance-calc", "years"): [("3년", 3), ("5년", 5), ("10년", 10)],
+    ("gift-tax-calc", "amount"): [("1억", 100_000_000), ("3억", 300_000_000), ("5억", 500_000_000)],
+    ("freelance-tax-calc", "revenue"): [("3천만", 30_000_000), ("5천만", 50_000_000), ("8천만", 80_000_000)],
+    ("capgains-calc", "gain"): [("5천만", 50_000_000), ("1억", 100_000_000), ("3억", 300_000_000)],
+    ("realestate-calc", "price"): [("5억", 500_000_000), ("9억", 900_000_000), ("12억", 1_200_000_000)],
+    ("kr-dca-calc", "monthly"): [("30만", 300_000), ("100만", 1_000_000), ("200만", 2_000_000)],
+    ("stock-avg-calc", "p2"): [("1만", 10_000), ("2만", 20_000), ("5만", 50_000)],
+    ("pension-calc", "monthly"): [("250만", 2_500_000), ("350만", 3_500_000), ("500만", 5_000_000)],
+    ("customs-calc", "usd"): [("$150", 150), ("$200", 200), ("$500", 500)],
+    ("jeonse-wolse-calc", "deposit_diff"): [("5천만", 50_000_000), ("1억", 100_000_000), ("2억", 200_000_000)],
+    ("auto-calc", "price"): [("2천만", 20_000_000), ("3천만", 30_000_000), ("5천만", 50_000_000)],
+    ("pyeong-conv-calc", "m2"): [("59㎡", 59), ("84㎡", 84), ("114㎡", 114)],
+    ("bmi-tdee-calc", "cm"): [("165cm", 165), ("172cm", 172), ("178cm", 178)],
+    ("silson-calc", "noncovered"): [("10만", 100_000), ("30만", 300_000), ("60만", 600_000)],
 }
 
 _SUCCESSOR_DEFAULT = {
@@ -407,8 +422,23 @@ def _bc_hub() -> str:
     return f'<a class="bc-mobile" href="/" data-hit>{BRAND}</a><span class="bc-mobile bc-sep" aria-hidden="true">&rsaquo;</span>'
 
 
-def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str) -> str:
+def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str, rel: str = "") -> str:
     home = f"{bp}/"
+    if rel.startswith("guides/"):
+        ghref = f"{bp}/guides/index.html"
+        if rel == "guides/index.html":
+            return (
+                '<nav class="ygg-breadcrumb" aria-label="현재 위치">'
+                f'<ol><li><a href="/" data-hit>{BRAND}</a></li><li><a href="{home}" data-hit>계산기 홈</a></li>'
+                f'<li aria-current="page">{_esc(current)}</li></ol>'
+                f'{_bc_hub()}<a class="bc-mobile" href="{home}" data-hit>계산기 홈</a></nav>'
+            )
+        return (
+            '<nav class="ygg-breadcrumb" aria-label="현재 위치">'
+            f'<ol><li><a href="/" data-hit>{BRAND}</a></li><li><a href="{home}" data-hit>계산기 홈</a></li>'
+            f'<li><a href="{ghref}" data-hit>심층 가이드</a></li><li aria-current="page">{_esc(current)}</li></ol>'
+            f'{_bc_hub()}<a class="bc-mobile" href="{ghref}" data-hit>심층 가이드</a></nav>'
+        )
     if cat is None:
         if lang == "en":
             return (
@@ -433,13 +463,12 @@ def breadcrumb_html(bp: str, cat: dict | None, current: str, lang: str) -> str:
 
 def footer_html(bp: str, lang: str, as_of: str) -> str:
     if lang == "en":
-        # P-16: English layout, no Korean footer block on EN pages
+        # P-16: English layout, single-brand FinToolLab, zero lang="ko"
         return (
             '<footer class="ygg-footer">\n'
-            '  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">Services</h2><ul>'
-            '<li><a href="/passive-income-microsaas-autopilot/">WealthStack calculators</a></li>'
-            '<li><a href="/devtool-ai-utility-autopilot/">ToolForge developer tools</a></li>'
-            f'<li><a href="{bp}/" hreflang="ko-KR">FinToolLab (Korean)</a></li></ul></nav>\n'
+            '  <nav aria-labelledby="ft-svc"><h2 id="ft-svc">Calculators</h2><ul>'
+            f'<li><a href="{bp}/">{BRAND_EN} Calculators</a></li>'
+            f'<li><a href="{bp}/guides/index.html">{BRAND_EN} Guides</a></li></ul></nav>\n'
             '  <nav class="ft-info" aria-labelledby="ft-info"><h2 id="ft-info">Site info</h2><ul>'
             '<li><a href="/about.html">About</a></li><li><a href="/contact.html">Contact</a></li>'
             '<li><a href="/privacy.html">Privacy</a></li></ul></nav>\n'
@@ -450,11 +479,7 @@ def footer_html(bp: str, lang: str, as_of: str) -> str:
     svc = "".join(
         f'<li><a href="{bp}/category/{c["slug"]}/">{_esc(c["nav_label"])}</a></li>' for c in taxonomy.CATEGORIES
     )
-    svc += (
-        '<li><a href="/shortform-agency/">숏폼랩</a></li>'
-        '<li><a href="/passive-income-microsaas-autopilot/" lang="en">WealthStack</a></li>'
-        '<li><a href="/devtool-ai-utility-autopilot/" lang="en">ToolForge</a></li>'
-    )
+    svc += f'<li><a href="{bp}/guides/index.html">심층 가이드</a></li>'
     info = (
         '<li><a href="/about.html">소개</a></li><li><a href="/contact.html">문의</a></li>'
         '<li><a href="/privacy.html">개인정보처리방침</a></li><li><a href="/about.html#disclaimer">면책</a></li>'
@@ -477,15 +502,33 @@ def _review_log(data_dir: Path) -> dict[str, str]:
         return {}
 
 
-def notes_html(cat: dict | None, as_of: str, reviewed: str, has_method: bool) -> str:
-    if cat is None or cat["slug"] not in taxonomy.SOURCES:
+def notes_html(cat: dict | None, as_of: str, reviewed: str, has_method: bool, rel: str = "") -> str:
+    src = taxonomy.source_for_rel(rel, cat)
+    if not src:
         return ""
-    name, url = taxonomy.SOURCES[cat["slug"]]
+    name, url = src
     method = ' · <a class="inline" href="#method">계산 방법 보기</a>' if has_method else ""
     return (
         f'<p class="source-note">기준일: {_esc(as_of)} · 출처: <a class="inline" href="{_esc(url)}" '
         f'rel="noopener" target="_blank">{_esc(name)}<span class="sr-only">(새 창)</span></a></p>'
         f'<p class="review-note">검토: {BRAND} 편집팀 · 최종 검토일 {_esc(reviewed)}{method}</p>'
+    )
+
+
+def share_bar_html(lang: str = "ko", *, include_result: bool = True) -> str:
+    url_lbl = "조건 링크 복사" if lang == "ko" else "Copy link"
+    res_lbl = "결과 요약 복사" if lang == "ko" else "Copy result"
+    res_btn = (
+        f'<button type="button" class="btn btn-secondary" data-share-copy="result">{res_lbl}</button>'
+        if include_result
+        else ""
+    )
+    return (
+        '<div class="share-bar" data-share-bar>'
+        f'<button type="button" class="btn btn-secondary" data-share-copy="url">{url_lbl}</button>'
+        f"{res_btn}"
+        '<span class="share-bar__status" role="status" aria-live="polite"></span>'
+        "</div>"
     )
 
 
@@ -609,6 +652,7 @@ def render_page(
     asset_prefix: str = "",
     is_sample_data: bool = False,
     hub_slug: str | None = None,
+    category_slug: str | None = None,
     extra_head: str = "",
     extra_scripts: str = "",
     raw_body: bool = False,
@@ -620,13 +664,13 @@ def render_page(
     lang = lang_for_rel(rel)
     if lang == "ko" and not re.search(r"[가-힣]", title):
         lang = "en"
-    cat = taxonomy.BY_SLUG.get(hub_slug) if hub_slug else taxonomy.category_for_rel(rel)
+    cat = taxonomy.BY_SLUG.get(hub_slug or category_slug or "") or taxonomy.category_for_rel(rel)
     _is_hub_page = hub_slug is not None
     reviews = _review_log(cfg.data_dir)
     reviewed = reviews.get(cat["slug"] if cat else "default", reviews.get("default", "2026-12-03"))
     as_of = as_of or reviews.get("as_of", reviewed)
 
-    if lang == "ko" and hub_slug is None:
+    if lang == "ko" and hub_slug is None and not rel.startswith("guides/"):
         # R-15: KO tool pages take the SERP template (core expression in the first 15 chars)
         title, description, _rule = serp.apply(rel, title, description, as_of)
     page_title = serp_title(title, lang)
@@ -637,13 +681,13 @@ def render_page(
         current = _crumb_label(crumb_m.group(1)) if crumb_m else page_title
         body = _OLD_CRUMB_RE.sub("", body, count=1)
         body = transform_body(body, lang=lang)
-        crumb = breadcrumb_html(bp, cat if lang == "ko" else None, current, lang)
+        crumb = breadcrumb_html(bp, cat if lang == "ko" else None, current, lang, rel=rel)
         wm = re.search(r'<section\b[^>]*data-widget="[^"]+"[^>]*>', body)
         lead_m = _LEAD_RE.search(body)
-        notes = notes_html(cat if lang == "ko" else None, as_of, reviewed, 'id="method"' in body)
+        notes = notes_html(cat if lang == "ko" else None, as_of, reviewed, 'id="method"' in body, rel=rel)
         next_src = en_next(rel) if lang == "en" else NEXT_CALC.get(cat["slug"] if cat else "", [])
         related = [(t, f"{bp}/{p}") for t, p in next_src if p != rel][:3]
-        after_calc = notes + ad_slot_html(bp, related, lang)
+        after_calc = share_bar_html(lang, include_result=True) + "\n" + notes + ad_slot_html(bp, related, lang)
         if wm:
             lead = ""
             if lead_m and lead_m.start() < wm.start():
@@ -692,7 +736,9 @@ def render_page(
             f'<script async src="https://www.googletagmanager.com/gtag/js?id={gid}"></script>'
         )
     site_verif = site_verification_meta()
-    page_type = "hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool")
+    is_article = any(isinstance(o, dict) and o.get("@type") == "Article" for o in json_ld_objects)
+    og_type = "article" if is_article else "website"
+    page_type = "guide" if rel.startswith("guides/") else ("hub" if hub_slug else ("home" if rel in ("index.html", "") else "tool"))
     widget_js = widget_scripts(body, asset_prefix)
     og_image = og_image_meta(cfg, cat["slug"] if (cat and lang == "ko") else ("home" if lang == "ko" else ""))
     # the site's own favicon (static/ is copied into dist) instead of a 404 on the host root
@@ -707,7 +753,7 @@ def render_page(
   <meta name="description" content="{_esc(page_desc)}">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="{_esc(canonical_url)}">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="{og_type}">
   <meta property="og:title" content="{_esc(page_title)}">
   <meta property="og:description" content="{_esc(page_desc)}">
   <meta property="og:url" content="{_esc(canonical_url)}">

@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from pseo_engine.rates import today_kst
-from pseo_engine.rep_blocks import REPRESENTATIVES
+from pseo_engine.rep_blocks import REPRESENTATIVE_TOOLS, REPRESENTATIVES, representative_for_rel
 
 J_CANONICAL = 0.8
 J_NOINDEX = 0.6
@@ -59,9 +59,13 @@ _SCRIPT_RE = re.compile(r"<script\b.*?</script>", re.S | re.I)
 _ROBOTS_RE = re.compile(r'<meta name="robots" content="[^"]*">')
 _CANON_RE = re.compile(r'<link rel="canonical" href="([^"]*)">')
 _LD_BLOCK_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>\s*', re.S)
-_ADS_SCRIPT_RE = re.compile(r'<script async src="https://pagead2\.googlesyndication\.com[^"]*"[^>]*></script>')
-_AD_SLOT_RE = re.compile(r'<div class="ad-slot[^"]*"[^>]*>.*?</div>', re.S)
-_INS_RE = re.compile(r"<ins class=\"adsbygoogle\".*?</ins>", re.S)
+_ADS_SCRIPT_RE = re.compile(
+    r'<script[^>]*src="https://(?:pagead2\.googlesyndication\.com|t1\.daumcdn\.net/kas/)[^"]*"[^>]*></script>\s*'
+)
+_ADS_META_RE = re.compile(r'<meta name="google-adsense-account" content="[^"]*">\s*')
+_ADS_PUSH_RE = re.compile(r"<script>\(adsbygoogle=window\.adsbygoogle\|\|\[\]\)\.push\(\{\}\);</script>\s*")
+_AD_SLOT_RE = re.compile(r'<div class="ad-slot[^"]*"[^>]*>.*?</div>\s*', re.S)
+_INS_RE = re.compile(r'<ins class="(?:adsbygoogle|kakao_ad_area)".*?</ins>\s*', re.S)
 _BREADCRUMB_RE = re.compile(r'<nav class="ygg-breadcrumb"[^>]*>\s*<ol>(.*?)</ol>', re.S)
 _A_RE = re.compile(r'<a href="([^"]+)"[^>]*>(.*?)</a>', re.S)
 
@@ -167,6 +171,7 @@ def decide(
 ) -> IndexSummary:
     """pages: {rel: html}. Root-level pages are always index."""
     summary = IndexSummary(gsc_present=gsc is not None)
+    curated = any(r in REPRESENTATIVE_TOOLS for r in pages) or "guides/index.html" in pages
     by_dir: dict[str, list[str]] = {}
     for rel in pages:
         if "/" in rel and not rel.startswith("category/"):
@@ -176,10 +181,34 @@ def decide(
                 summary.decisions[rel] = PageDecision(rel, "", 0.0, "noindex", reason="L-16 superseded by hub policy")
             else:
                 summary.decisions[rel] = PageDecision(rel, "", 0.0, "index", reason="root")
-    sh = {rel: shingles(main_text(h)) for rel, h in pages.items()}
     exempt = {
         rel for rel, (c, i) in (gsc or {}).items() if c >= GSC_MIN_CLICKS or i >= GSC_MIN_IMPRESSIONS
     }
+
+    if curated:
+        for directory, rels in by_dir.items():
+            rels.sort()
+            decisions: dict[str, PageDecision] = {}
+            for rel in rels:
+                if directory == "guides":
+                    decisions[rel] = PageDecision(rel, directory, 0.0, "index", reason="guide")
+                elif rel in REPRESENTATIVE_TOOLS:
+                    if directory in UNIQUE_BLOCK_DIRS and "data-unique-block=" not in pages[rel] and rel not in exempt:
+                        decisions[rel] = PageDecision(rel, directory, 0.0, "noindex", "", "R-04 no unique data")
+                    else:
+                        decisions[rel] = PageDecision(rel, directory, 0.0, "index", reason="representative")
+                elif rel in exempt:
+                    decisions[rel] = PageDecision(rel, directory, 0.0, "index", reason="gsc_exempt")
+                else:
+                    decisions[rel] = PageDecision(rel, directory, 0.0, "noindex", "", "V2 curated non-representative")
+            summary.decisions.update(decisions)
+            counts = {"index": 0, "noindex": 0, "canonical": 0}
+            for d in decisions.values():
+                counts[d.status] += 1
+            summary.by_dir[directory] = counts
+        return summary
+
+    sh = {rel: shingles(main_text(h)) for rel, h in pages.items()}
 
     for directory, rels in by_dir.items():
         rels.sort()
@@ -298,6 +327,10 @@ def rewrite_json_ld(page_html: str, page_url: str, site_url: str, date_modified:
             obj["offers"] = {"@type": "Offer", "price": "0", "priceCurrency": "KRW"}
             obj["publisher"] = {"@id": _org_id(site_url)}
             obj["dateModified"] = date_modified
+        elif obj.get("@type") == "Article":
+            obj["author"] = {"@id": _org_id(site_url)}
+            obj["publisher"] = {"@id": _org_id(site_url)}
+            obj["dateModified"] = date_modified
         objs.append(obj)
     crumb = _breadcrumb_ld(page_html, page_url, site_url, title)
     if crumb:
@@ -310,9 +343,32 @@ def rewrite_json_ld(page_html: str, page_url: str, site_url: str, date_modified:
 
 
 def strip_ads(page_html: str) -> str:
+    page_html = _ADS_META_RE.sub("", page_html)
     page_html = _ADS_SCRIPT_RE.sub("", page_html)
+    page_html = _ADS_PUSH_RE.sub("", page_html)
     page_html = _INS_RE.sub("", page_html)
+    page_html = page_html.replace(' data-anchor-ad="reserve"', "")
     return _AD_SLOT_RE.sub("", page_html)
+
+
+def _variant_banner(rel: str, page_html: str, site_url: str) -> str:
+    rep_rel = representative_for_rel(rel)
+    if rep_rel == rel:
+        rep_rel = "index.html"
+    bp = urlsplit(site_url).path.rstrip("/")
+    href = f"{bp}/" if rep_rel == "index.html" else f"{bp}/{rep_rel}"
+    is_en = '<html lang="en"' in page_html[:240]
+    if is_en:
+        return (
+            '<aside class="variant-banner" role="note">'
+            f'This preset variant is excluded from search indexing. Visit our <a href="{html.escape(href)}">'
+            'featured calculator</a> for full comparisons and charts.</aside>'
+        )
+    return (
+        '<aside class="variant-banner" role="note">'
+        f'이 페이지는 입력값 프리셋 페이지예요. 상세 비교표와 그래프는 <a href="{html.escape(href)}">'
+        '대표 계산기 바로가기</a>에서 확인하세요.</aside>'
+    )
 
 
 def apply_decision(page_html: str, d: PageDecision, page_url: str, site_url: str) -> str:
@@ -326,6 +382,15 @@ def apply_decision(page_html: str, d: PageDecision, page_url: str, site_url: str
     page_html = _CANON_RE.sub(f'<link rel="canonical" href="{html.escape(canonical)}">', page_html, count=1)
     if d.status != "index":
         page_html = strip_ads(page_html)
+        if (
+            d.rel not in SUPERSEDED_ROOT
+            and not d.rel.startswith(("category/", "guides/"))
+            and d.rel != "index.html"
+            and 'class="variant-banner"' not in page_html
+            and "<main" in page_html
+        ):
+            banner = _variant_banner(d.rel, page_html, site_url)
+            page_html = re.sub(r"(<main\b[^>]*>)", lambda m: f"{m.group(1)}\n{banner}", page_html, count=1)
     return page_html
 
 

@@ -71,6 +71,29 @@ SOURCES: dict[str, tuple[str, str]] = {
     "life": ("국민연금공단·관세청", "https://www.nps.or.kr/"),
 }
 
+PREFIX_SOURCES: tuple[tuple[str, str, str], ...] = (
+    ("auto/", "행정안전부 지방세법·여신금융협회", "https://www.wetax.go.kr/"),
+    ("medical/", "건강보험심사평가원 비급여 진료비 정보", "https://www.hira.or.kr/"),
+    ("life/customs-", "관세청", "https://www.customs.go.kr/"),
+    ("life/jw-", "한국은행·법무부 주택임대차보호법", "https://www.bok.or.kr/"),
+    ("life/pension-", "국민연금공단", "https://www.nps.or.kr/"),
+    ("realestate/", "행정안전부 지방세법·국토교통부", "https://www.wetax.go.kr/"),
+    ("cheongyak/", "한국부동산원 청약홈", "https://www.applyhome.co.kr/"),
+    ("startup/", "창업진흥원 K-Startup", "https://www.k-startup.go.kr/"),
+    ("severance/", "고용노동부", "https://www.moel.go.kr/"),
+)
+
+
+def source_for_rel(rel: str, cat: dict | None = None) -> tuple[str, str] | None:
+    """Resolve exact YMYL official source (name, url) by page path/prefix, falling back to category."""
+    clean = rel.lstrip("/")
+    for prefix, name, url in PREFIX_SOURCES:
+        if clean.startswith(prefix):
+            return name, url
+    if cat is not None:
+        return SOURCES.get(cat["slug"])
+    return None
+
 
 def category_for_rel(rel: str) -> dict | None:
     """Category of a dist-relative path (``deposit/x.html`` or ``category/loan/index.html``)."""
