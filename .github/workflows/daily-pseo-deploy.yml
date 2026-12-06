@@ -76,6 +76,8 @@ jobs:
           FINLIFE_API_KEY: ${{ secrets.FINLIFE_API_KEY }}
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
           ADSENSE_CLIENT_ID: ${{ secrets.ADSENSE_CLIENT_ID }}
+          ADSENSE_SLOT_GUIDE_MID: ${{ vars.ADSENSE_SLOT_GUIDE_MID }}
+          MONETIZATION_MODE: ${{ vars.MONETIZATION_MODE || 'adsense_review' }}
           GA4_MEASUREMENT_ID: ${{ secrets.GA4_MEASUREMENT_ID }}
           AFFILIATE_DEPOSIT_URL: ${{ secrets.AFFILIATE_DEPOSIT_URL || 'https://link.coupang.com/a/iSVpT5nClE' }}
           AFFILIATE_LOAN_URL: ${{ secrets.AFFILIATE_LOAN_URL || 'https://link.coupang.com/a/iSVq4TcSLA' }}

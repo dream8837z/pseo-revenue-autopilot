@@ -406,6 +406,8 @@ def generate_public_hub_pages(
     for slug, rname, _ in APT_REGIONS:
         hub_links["apt"].append((f"{rname} 아파트 실거래가", f"apt/{slug}.html"))
 
+    from pseo_engine.rep_blocks import rep_block_for
+
     for slug, rname, _ in APT_REGIONS:
         rel = f"apt/{slug}.html"
         url = f"{cfg.site_url}/{rel}"
@@ -414,6 +416,17 @@ def generate_public_hub_pages(
         avg_eok_value = (
             f"{round(sum(t.deal_amount_man for t in trades) / len(trades) / 10000, 1)}" if trades else ""
         )
+        if avg_eok_value:
+            _krw = float(avg_eok_value) * 100_000_000
+            _py = 84.0 / 3.3058
+            _per_py_str = f"{round(_krw / _py / 10_000):,}만 원/평"
+            _loan = _krw * 0.6
+            _mr = 0.04 / 12
+            _pmt = _loan * (_mr * (1 + _mr) ** 360) / ((1 + _mr) ** 360 - 1)
+            _monthly_str = f"{round(_pmt):,}원"
+        else:
+            _per_py_str = "매매가 입력 시 계산"
+            _monthly_str = "매매가 입력 시 계산"
         rows_html = "".join(
             f"<tr><td><strong>{esc_fn(t.apt_name)}</strong><br><small>{esc_fn(t.dong)} ({esc_fn(t.build_year)}년)</small></td>"
             f"<td>{t.area_m2:.1f}㎡ ({t.area_m2 / 3.3058:.1f}평)</td>"
@@ -455,11 +468,12 @@ def generate_public_hub_pages(
   </div>
   <div class="result-strip">
     <div class="metric-box"><div class="metric-label">전용 평수</div><div class="metric-value" data-out="pyeong">25.4평</div></div>
-    <div class="metric-box"><div class="metric-label">전용 평당가</div><div class="metric-value" data-out="per_pyeong">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">30년 주담대 월 상환액 (연 4%)</div><div class="metric-value" data-out="monthly">-</div></div>
+    <div class="metric-box"><div class="metric-label">전용 평당가</div><div class="metric-value" data-out="per_pyeong">{_per_py_str}</div></div>
+    <div class="metric-box highlight"><div class="metric-label">30년 주담대 월 상환액 (연 4%)</div><div class="metric-value" data-out="monthly">{_monthly_str}</div></div>
   </div>
 </section>
 {trades_section}
+{rep_block_for(rel, is_live=bool(trades), extra={"trades": trades, "avg_eok": avg_eok_value or "20.0"})}
 {affiliate_box_fn("realestate", "apt")}
 {faq_html}
 <section class="card"><h2>다른 지역 아파트 실거래가</h2><div class="link-grid">{related}</div></section>
@@ -536,10 +550,11 @@ def generate_public_hub_pages(
   </div>
   <div class="result-strip">
     <div class="metric-box highlight"><div class="metric-label">내 청약가점</div><div class="metric-value" data-out="total">43점 / 84점</div></div>
-    <div class="metric-box"><div class="metric-label">당첨 전략 진단</div><div class="metric-value" style="font-size:0.98rem;" data-out="tier">계산 중...</div></div>
+    <div class="metric-box"><div class="metric-label">당첨 전략 진단</div><div class="metric-value" data-out="tier">추첨제·특별공급·무순위(줍줍) 병행 권장</div></div>
   </div>
 </section>
 {notices_section}
+{rep_block_for(rel)}
 {affiliate_box_fn("realestate", "cheongyak")}
 {faq_html}
 <section class="card"><h2>다른 지역 청약홈 분양 일정</h2><div class="link-grid">{related}</div></section>
@@ -585,7 +600,7 @@ def generate_public_hub_pages(
             else f"{cname} 분야 정부 창업 지원사업은 K-Startup 공식 사이트에서 모집 공고를 확인해 주세요."
         )
         startup_table = (
-            f"""<p data-out="count" style="font-weight:700;margin-top:10px;"></p>
+            f"""<p class="tool-status" data-out="count">{len(filtered[:20])}건의 지원사업 공고가 검색되었습니다.</p>
   <table><thead><tr><th>지원사업 공고명 (주관기관)</th><th>분야</th><th>지역</th><th>마감일</th><th>신청</th></tr></thead><tbody>{rows_html}</tbody></table>"""
             if filtered
             else ""
@@ -605,6 +620,7 @@ def generate_public_hub_pages(
   <div class="field"><label>지역·키워드 검색 (예: 서울, 경기, AI, 여성, 입주, 사업화)</label><input type="search" name="query" placeholder="키워드를 입력하면 아래 표가 즉시 필터링됩니다..."></div>
   {startup_table}
 </section>
+{rep_block_for(rel)}
 {affiliate_box_fn("gov-support", "startup")}
 {faq_html}
 <section class="card"><h2>다른 분야 K-Startup 지원사업</h2><div class="link-grid">{related}</div></section>
@@ -667,11 +683,12 @@ def generate_public_hub_pages(
     <div class="field"><label>비급여 진료비 (도수·MRI 등, 원)</label><input type="number" name="noncovered" value="300000" step="10000"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">예상 최종 본인부담금</div><div class="metric-value" data-out="self">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 실손보험 환급액</div><div class="metric-value" data-out="refund">-</div></div>
+    <div class="metric-box"><div class="metric-label">예상 최종 본인부담금</div><div class="metric-value" data-out="self">110,000원</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 실손보험 환급액</div><div class="metric-value" data-out="refund">290,000원</div></div>
   </div>
 </section>
 {med_section}
+{rep_block_for(rel)}
 {affiliate_box_fn("life", "medical")}
 {faq_html}
 <section class="card"><h2>다른 비급여 항목·실손 계산기</h2><div class="link-grid">{related}</div></section>
