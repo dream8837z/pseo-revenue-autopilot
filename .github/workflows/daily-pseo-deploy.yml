@@ -63,7 +63,7 @@ jobs:
 
       # P-02: last-good live snapshots live in the Actions cache, never in git.
       - name: Restore last-good data snapshots
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: data/last_good
           key: pseo-lastgood-v2-${{ github.run_id }}
@@ -72,7 +72,7 @@ jobs:
 
       # P-11: content-hash dates and 4-week deprecated sitemap state (R-05, R-14), never committed.
       - name: Restore index policy state
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: |
             data/page_hashes.json
@@ -122,14 +122,14 @@ jobs:
 
       - name: Save last-good data snapshots
         if: always() && hashFiles('data/last_good/*.json') != ''
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: data/last_good
           key: pseo-lastgood-v2-${{ github.run_id }}
 
       - name: Save index policy state
         if: always() && hashFiles('data/page_hashes.json') != ''
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: |
             data/page_hashes.json
