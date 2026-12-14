@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -187,10 +190,39 @@ def _band_options(bands: list[tuple[str, int]], selected: int) -> str:
     )
 
 
-def _http_get_text(url: str, timeout: int = 10) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; pSEO-Autopilot/2.0)"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+# RemoteDisconnected(ConnectionError 계열)는 URLError가 아니어서 기존 except를
+# 빠져나가 전체 빌드를 중단시켰다(2026-12-14). 일시적 네트워크 오류는 재시도하고,
+# 최종 실패는 호출부의 seed 폴백으로 넘긴다.
+_TRANSIENT_ERRORS = (ConnectionError, TimeoutError, http.client.HTTPException, urllib.error.URLError)
+
+
+def _http_get_text(url: str, timeout: int = 10, retries: int = 2) -> str:
+    host = urllib.parse.urlparse(url).hostname or "unknown-host"
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; pSEO-Autopilot/2.0)"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except _TRANSIENT_ERRORS as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                raise
+            last_exc = exc
+            if attempt < retries:
+                delay = 0.5 * (2**attempt)
+                print(
+                    f"::warning::public data fetch from {host} failed "
+                    f"({type(exc).__name__}); retry {attempt + 1}/{retries} in {delay}s",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
+    print(
+        f"::warning::public data fetch from {host} failed after {retries + 1} attempts "
+        f"({type(last_exc).__name__}); falling back for this section only",
+        file=sys.stderr,
+    )
+    assert last_exc is not None
+    raise last_exc
 
 
 def _default_deal_ymd() -> str:
@@ -243,7 +275,7 @@ def fetch_apt_trades(cfg: SiteConfig) -> tuple[dict[str, list[AptTrade]], str]:
                         )
                     )
                     total_live += 1
-            except (urllib.error.URLError, TimeoutError, ET.ParseError, ValueError):
+            except (OSError, http.client.HTTPException, ET.ParseError, ValueError):
                 continue
         if total_live > 0:
             return by_region, "live_molit_apt_api"
@@ -283,7 +315,7 @@ def fetch_cheongyak_notices(cfg: SiteConfig) -> tuple[list[CheongyakNotice], str
                 )
             if items:
                 return items, "live_applyhome_api"
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        except (OSError, http.client.HTTPException, ValueError, KeyError):
             pass
 
     return [
@@ -329,7 +361,7 @@ def fetch_startup_notices(cfg: SiteConfig) -> tuple[list[StartupNotice], str]:
                 )
             if items:
                 return items, "live_kstartup_api"
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        except (OSError, http.client.HTTPException, ValueError, KeyError):
             pass
 
     return [
@@ -357,7 +389,7 @@ def fetch_medical_items(cfg: SiteConfig) -> tuple[list[MedicalItem], str]:
                 items.append(MedicalItem(code=code, category=cat, name=name, description=desc[:160]))
             if items:
                 return items, "live_hira_medical_api"
-        except (urllib.error.URLError, TimeoutError, ET.ParseError):
+        except (OSError, http.client.HTTPException, ET.ParseError):
             pass
 
     return [
