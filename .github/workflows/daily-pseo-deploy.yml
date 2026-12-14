@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   pages: write
+  issues: write
   id-token: write
 
 # plan 7.4: own concurrency group, never cancel a run in progress (a cancelled Pages deploy is worse than a queued one)
@@ -28,27 +29,41 @@ jobs:
     if: vars.AUTOPILOT_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
     outputs:
       deploy: ${{ steps.build.outputs.deploy }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
 
       # Test-only deps: tests/test_og_images.py checks the prebuilt OG images (PIL + numpy pHash).
       - name: Install test dependencies
-        run: python3 -m pip install --disable-pip-version-check "numpy>=1.26" "pillow>=10"
+        id: deps
+        timeout-minutes: 5
+        run: python3 -m pip install --disable-pip-version-check -r requirements-test.txt
+
+      - name: Import smoke test (test dependencies)
+        id: smoke
+        timeout-minutes: 2
+        run: python3 -c "import numpy, PIL; print(numpy.__version__, PIL.__version__)"
 
       - name: Run unit tests
+        id: tests
+        timeout-minutes: 10
         run: python3 -m unittest discover -s tests -v
 
       # P-02: last-good live snapshots live in the Actions cache, never in git.
       - name: Restore last-good data snapshots
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/last_good
           key: pseo-lastgood-v2-${{ github.run_id }}
@@ -57,7 +72,7 @@ jobs:
 
       # P-11: content-hash dates and 4-week deprecated sitemap state (R-05, R-14), never committed.
       - name: Restore index policy state
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             data/page_hashes.json
@@ -107,14 +122,14 @@ jobs:
 
       - name: Save last-good data snapshots
         if: always() && hashFiles('data/last_good/*.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data/last_good
           key: pseo-lastgood-v2-${{ github.run_id }}
 
       - name: Save index policy state
         if: always() && hashFiles('data/page_hashes.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             data/page_hashes.json
@@ -127,11 +142,43 @@ jobs:
         with:
           path: dist
 
+      - name: Alert issue (workflow failed)
+        if: failure()
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STEP_OUTCOMES: "deps=${{ steps.deps.outcome }},smoke=${{ steps.smoke.outcome }},tests=${{ steps.tests.outcome }},build=${{ steps.build.outcome }}"
+        run: |
+          title="autopilot-alert: pseo build-and-audit failed"
+          body="$(printf '%s\n' \
+            "저장소: ${{ github.repository }}" \
+            "워크플로: ${{ github.workflow }} / Job: ${{ github.job }}" \
+            "실행: $RUN_URL (시도 ${{ github.run_attempt }})" \
+            "SHA: ${{ github.sha }}" \
+            "단계 outcome: $STEP_OUTCOMES" \
+            "로그 원문은 비밀값 유출 위험 때문에 첨부하지 않습니다. 실행 URL의 로그와 진단 아티팩트를 확인하세요.")"
+          echo "::error title=autopilot_failed::$title"
+          echo "### 실패 알림: $title" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
+          gh label create autopilot-alert --color B60205 --force >/dev/null
+          num="$(gh issue list --label autopilot-alert --state open --search "in:title pseo" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")"
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+          else
+            gh issue create --title "$title" --label autopilot-alert --body "$body"
+          fi
+
   deploy-pages:
     needs: build-and-audit
     if: vars.AUTOPILOT_PAUSED != 'true' && needs.build-and-audit.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
