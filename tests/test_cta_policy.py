@@ -161,7 +161,9 @@ class TestBuiltSiteWithReview(unittest.TestCase):
         env.update({"MONETIZATION_MODE": "monetize", "AFF_FIN_REVIEW_NO": "제2026-777호", "AFF_FIN_ADVERTISER_OK": "true"})
         tmp, dist = _build(env)
         try:
-            salary = next((dist / "salary").glob("*.html")).read_text(encoding="utf-8")
+            # glob order is filesystem-dependent and salary/ also holds year-end-refund.html
+            # (no affiliate box); pick a salary-*man page deterministically.
+            salary = sorted((dist / "salary").glob("salary-*man.html"))[0].read_text(encoding="utf-8")
             self.assertIn("iryan.kr", salary)
             self.assertIn("제2026-777호", salary)
         finally:
