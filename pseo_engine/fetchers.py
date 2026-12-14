@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -184,14 +187,42 @@ def _seed_subsidies() -> list[SubsidyProgram]:
     ]
 
 
-def _http_get_json(url: str, timeout: int = 12) -> dict[str, Any]:
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; pSEO-Revenue-Autopilot/1.0)"},
-        method="GET",
+# public_hubs와 동일: RemoteDisconnected 등 일시적 네트워크 오류를 재시도하고,
+# 최종 실패는 호출부의 seed/last_good 폴백으로 넘긴다(2026-12-14 장애 재발 방지).
+_TRANSIENT_ERRORS = (ConnectionError, TimeoutError, http.client.HTTPException, urllib.error.URLError)
+
+
+def _http_get_json(url: str, timeout: int = 12, retries: int = 2) -> dict[str, Any]:
+    host = urllib.parse.urlparse(url).hostname or "unknown-host"
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; pSEO-Revenue-Autopilot/1.0)"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except _TRANSIENT_ERRORS as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                raise
+            last_exc = exc
+            if attempt < retries:
+                delay = 0.5 * (2**attempt)
+                print(
+                    f"::warning::public data fetch from {host} failed "
+                    f"({type(exc).__name__}); retry {attempt + 1}/{retries} in {delay}s",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
+    print(
+        f"::warning::public data fetch from {host} failed after {retries + 1} attempts "
+        f"({type(last_exc).__name__}); falling back for this section only",
+        file=sys.stderr,
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    assert last_exc is not None
+    raise last_exc
 
 
 def fetch_financial_products(cfg: SiteConfig) -> tuple[list[FinancialProduct], str]:
@@ -255,7 +286,7 @@ def fetch_financial_products(cfg: SiteConfig) -> tuple[list[FinancialProduct], s
                     elif ptype in {"mortgage", "jeonse"} and candidate.base_rate_pct < prev.base_rate_pct:
                         best_by_product[prdt_cd] = candidate
                 collected.extend(list(best_by_product.values())[:12])
-            except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+            except (OSError, http.client.HTTPException, ValueError, KeyError):
                 continue
         if collected:
             cache_path.write_text(
@@ -356,7 +387,7 @@ def fetch_subsidy_programs(cfg: SiteConfig) -> tuple[list[SubsidyProgram], str]:
                     encoding="utf-8",
                 )
                 return parsed, "live_mois_subsidy24_api"
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        except (OSError, http.client.HTTPException, ValueError, KeyError):
             pass
 
     seed = _seed_subsidies()
