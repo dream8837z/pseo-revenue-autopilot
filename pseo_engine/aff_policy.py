@@ -131,6 +131,12 @@ def resolve(
     return ResolvedLink(FALLBACK_LINKS[idx], FALLBACK_LABEL, FALLBACK_TITLE, "coupang")
 
 
+def monetization_mode(env: Mapping[str, str] | None = None) -> str:
+    env = os.environ if env is None else env
+    raw = (env.get("MONETIZATION_MODE") or "adsense_review").strip().lower()
+    return "monetize" if raw == "monetize" else "adsense_review"
+
+
 def render_box(
     category: str,
     placement: str,
@@ -138,6 +144,8 @@ def render_box(
     fin_cpa: FinCpa | None = None,
     env: Mapping[str, str] | None = None,
 ) -> str:
+    if monetization_mode(env) != "monetize":
+        return ""
     link = resolve(category, placement, fin_cpa=fin_cpa, env=env)
     esc = html.escape
     if link.kind == "fin_cpa":

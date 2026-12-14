@@ -78,21 +78,28 @@ def _js_rates(rates: dict[str, Any]) -> str:
 
 def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = html.escape) -> str:
     """Reusable 연말정산 환급 예상 section (also meant for the salary-tax category hub, P-09)."""
+    from pseo_engine.extra_calculators import calculate_year_end_refund
+
     year = rates["effective_year"]
     tax_year = year
+    ex = calculate_year_end_refund(50_000_000, 2_000_000, dependents=1, pension_account_krw=0, year=year)
+    det_txt = f"{ex.determined_tax_krw:,}원"
+    ref_txt = (
+        f"환급 예상 {ex.refund_krw:,}원" if ex.refund_krw >= 0 else f"추가 납부 예상 {-ex.refund_krw:,}원"
+    )
     return f"""
 <section class="card" id="year-end-refund" data-widget="year-end-refund" data-rates="{_js_rates(rates)}">
   <h2>{tax_year}년 귀속 연말정산 환급 예상 계산</h2>
   <p>1년 총급여와 이미 떼인 소득세(원천징수 합계)를 넣으면 돌려받을지 더 낼지 예상해 보여 드려요.</p>
   <div class="calc-grid">
-    <div class="field"><label for="ye-salary">총급여(연, 원)</label><input id="ye-salary" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" name="total_salary" value=""></div>
-    <div class="field"><label for="ye-prepaid">원천징수된 소득세 합계(지방소득세 제외, 원)</label><input id="ye-prepaid" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="prepaid_tax" value=""></div>
+    <div class="field"><label for="ye-salary">총급여(연, 원)</label><input id="ye-salary" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" name="total_salary" value="50000000"><div class="chips" role="group" aria-label="빠른 선택"><button type="button" class="chip" data-chip-for="ye-salary" data-value="30000000">3천만</button><button type="button" class="chip" data-chip-for="ye-salary" data-value="50000000">5천만</button><button type="button" class="chip" data-chip-for="ye-salary" data-value="70000000">7천만</button></div></div>
+    <div class="field"><label for="ye-prepaid">원천징수된 소득세 합계(지방소득세 제외, 원)</label><input id="ye-prepaid" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="prepaid_tax" value="2000000"></div>
     <div class="field"><label for="ye-dep">기본공제 인원(본인 포함)</label><input id="ye-dep" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="count" data-min="1" name="dependents" value="1"></div>
-    <div class="field"><label for="ye-pension">연금저축·IRP 납입액(연, 원)</label><input id="ye-pension" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="pension_account" value="0"></div>
+    <div class="field"><label for="ye-pension">연금저축·IRP 납입액(연, 원)</label><input id="ye-pension" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-kind="money" data-zero-ok name="pension_account" value="0"><div class="chips" role="group" aria-label="빠른 선택"><button type="button" class="chip" data-chip-for="ye-pension" data-value="3000000">300만</button><button type="button" class="chip" data-chip-for="ye-pension" data-value="6000000">600만</button><button type="button" class="chip" data-chip-for="ye-pension" data-value="9000000">900만</button></div></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">—</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">—</div></div>
+    <div class="metric-box"><div class="metric-label">예상 결정세액(지방소득세 포함)</div><div class="metric-value" data-out="determined">{det_txt}</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 결과</div><div class="metric-value" data-out="refund" aria-live="polite">{ref_txt}</div></div>
   </div>
   <p class="source-note">예시 가정: 근로소득공제·기본공제·4대보험 공제·근로소득세액공제·연금계좌세액공제·표준세액공제만 반영하고 신용카드·의료비·교육비·자녀 공제는 넣지 않았어요. 세율: 소득세법 제55조, 요율: {year}년 요율표. 실제 금액은 홈택스 연말정산 미리보기에서 확인해 주세요.</p>
 </section>
@@ -101,6 +108,8 @@ def year_end_section_html(rates: dict[str, Any], esc_fn: Callable[[Any], str] = 
 
 def year_end_refund_page(rates: dict[str, Any], esc_fn: Callable[[Any], str] = html.escape) -> tuple[str, str, str]:
     """Return (title, description, body) for salary/year-end-refund.html."""
+    from pseo_engine.rep_blocks import rep_block_for
+
     year = rates["effective_year"]
     title = f"{year}년 귀속 연말정산 환급 예상 계산기"
     desc = (
@@ -111,9 +120,7 @@ def year_end_refund_page(rates: dict[str, Any], esc_fn: Callable[[Any], str] = h
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#salary-hub">연봉·세금</a> › 연말정산 환급 예상</nav>
 <h1>{esc_fn(title)}</h1>
 {year_end_section_html(rates, esc_fn)}
-<section class="card" id="method"><h2>계산 방법</h2>
-<p>총급여에서 근로소득공제(소득세법 제47조)를 빼 근로소득금액을 구하고, 기본공제 150만 원 × 인원과 근로자 부담 4대보험료를 빼 과세표준을 만들어요. 과세표준에 종합소득세율(제55조)을 적용한 산출세액에서 근로소득세액공제(제59조), 연금계좌세액공제(제59조의3), 표준세액공제 13만 원을 뺀 값이 결정세액이에요. 원천징수된 세액보다 결정세액이 적으면 환급, 많으면 추가 납부예요.</p>
-</section>
+{rep_block_for("salary/year-end-refund.html", year=year)}
 {rates_table_html(rates, esc_fn)}
 """
     return title, desc, body

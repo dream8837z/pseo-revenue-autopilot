@@ -118,7 +118,7 @@ class TestClickDepth(unittest.TestCase):
                           and not h.startswith(f"category/{(cat or {}).get('slug')}/")]
                 self.assertTrue(others, (rel, hrefs))
             checked += 1
-        self.assertGreater(checked, 100)
+        self.assertGreaterEqual(checked, 25)
 
     def test_home_lists_no_english_pages(self) -> None:
         # plan 5.1 / F-12: no '영문 계산기' section on the KO calculator home (the English URLs stay)

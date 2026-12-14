@@ -226,6 +226,8 @@ def generate_mega_expansion_pages(
         for amt in gift_amounts:
             hubs["tax"].append((f"{tname} {fmt_manwon_fn(amt)} 증여세", f"tax/gift-{tslug}-{amt // 100_000_000}eok.html"))
 
+    from pseo_engine.rep_blocks import rep_block_for
+
     for tslug, tname, ded in gift_targets:
         for amt in gift_amounts:
             rel = f"tax/gift-{tslug}-{amt // 100_000_000}eok.html"
@@ -237,6 +239,15 @@ def generate_mega_expansion_pages(
                 ("증여세 신고기한과 자진신고 공제는?", "증여일이 속한 달의 말일부터 3개월 이내 신고 시 산출세액의 3%를 공제받습니다."),
             ])
             related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in hubs["tax"][:15] if h != rel)
+            g_base = max(0, amt - ded)
+            g_tax = g_base * 0.10 if g_base <= 100_000_000 else (
+                g_base * 0.20 - 10_000_000 if g_base <= 500_000_000 else (
+                    g_base * 0.30 - 60_000_000 if g_base <= 1_000_000_000 else (
+                        g_base * 0.40 - 160_000_000 if g_base <= 3_000_000_000 else g_base * 0.50 - 460_000_000
+                    )
+                )
+            )
+            g_net = round(max(0.0, g_tax * 0.97))
             body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#tax-hub">세금 계산기</a> › {esc_fn(tname)} 증여세</nav>
 <h1>{esc_fn(title)}</h1>
@@ -249,10 +260,11 @@ def generate_mega_expansion_pages(
     <div class="field"><label>증여재산 공제액 (원)</label><input type="number" name="deduction" value="{ded}" step="10000000"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">과세표준</div><div class="metric-value" data-out="base">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 최종 증여세 (3% 공제)</div><div class="metric-value" data-out="tax">-</div></div>
+    <div class="metric-box"><div class="metric-label">과세표준</div><div class="metric-value" data-out="base">{g_base:,}원</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 최종 증여세 (3% 공제)</div><div class="metric-value" data-out="tax">{g_net:,}원</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {affiliate_box_fn("salary-tax", "tax")}
 {faq_html}
 <section class="card"><h2>다른 증여세 계산기</h2><div class="link-grid">{related}</div></section>
@@ -279,6 +291,16 @@ def generate_mega_expansion_pages(
             ("단순경비율과 기준경비율 차이는?", "직전 연도 수입금액이 업종별 기준 미만인 소규모 프리랜서는 높은 경비율(약 60% 내외)인 단순경비율이 적용되어 환급에 유리합니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in fl_links if h != rel)
+        fl_pre = round(rev * 0.033)
+        fl_base = max(0.0, rev * 0.40 - 1_500_000)
+        fl_calc = (fl_base * 0.06 if fl_base <= 14_000_000 else (
+            fl_base * 0.15 - 1_260_000 if fl_base <= 50_000_000 else (
+                fl_base * 0.24 - 5_760_000 if fl_base <= 88_000_000 else fl_base * 0.35 - 15_440_000
+            )
+        ))
+        fl_fin = round(max(0.0, fl_calc * 1.1))
+        fl_diff = fl_pre - fl_fin
+        fl_diff_str = f"예상 환급 +{fl_diff:,}원" if fl_diff >= 0 else f"추가 납부 {-fl_diff:,}원"
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#tax-hub">세금 계산기</a> › 프리랜서 3.3% 종소세</nav>
 <h1>{esc_fn(title)}</h1>
@@ -291,11 +313,12 @@ def generate_mega_expansion_pages(
     <div class="field"><label>예상 경비율 (%)</label><input type="number" name="expense_pct" value="60" min="0" max="90"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">이미 낸 3.3% 세금</div><div class="metric-value" data-out="prepaid">-</div></div>
-    <div class="metric-box"><div class="metric-label">예상 결정세액</div><div class="metric-value" data-out="final">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">환급 / 추가납부 예상</div><div class="metric-value" data-out="diff">-</div></div>
+    <div class="metric-box"><div class="metric-label">이미 낸 3.3% 세금</div><div class="metric-value" data-out="prepaid">{fl_pre:,}원</div></div>
+    <div class="metric-box"><div class="metric-label">예상 결정세액</div><div class="metric-value" data-out="final">{fl_fin:,}원</div></div>
+    <div class="metric-box highlight"><div class="metric-label">환급 / 추가납부 예상</div><div class="metric-value" data-out="diff">{fl_diff_str}</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {affiliate_box_fn("salary-tax", "freelancer")}
 {faq_html}
 <section class="card"><h2>다른 수입 구간 프리랜서 종소세 계산기</h2><div class="link-grid">{related}</div></section>
@@ -322,6 +345,16 @@ def generate_mega_expansion_pages(
             ("장기보유특별공제는 몇 년부터 적용되나요?", "일반 부동산은 3년 이상 보유 시 연 2%씩 최대 30%(15년)까지 공제됩니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in cg_links if h != rel)
+        lt_pct = min(0.30, y * 0.02) if y >= 3 else 0.0
+        cg_base = round(max(0.0, g * (1 - lt_pct) - 2_500_000))
+        cg_tax = (cg_base * 0.06 if cg_base <= 14_000_000 else (
+            cg_base * 0.15 - 1_260_000 if cg_base <= 50_000_000 else (
+                cg_base * 0.24 - 5_760_000 if cg_base <= 88_000_000 else (
+                    cg_base * 0.35 - 15_440_000 if cg_base <= 150_000_000 else cg_base * 0.38 - 19_940_000
+                )
+            )
+        ))
+        cg_total = round(max(0.0, cg_tax * 1.1))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#tax-hub">세금 계산기</a> › 양도소득세</nav>
 <h1>{esc_fn(title)}</h1>
@@ -334,10 +367,11 @@ def generate_mega_expansion_pages(
     <div class="field"><label>보유 기간 (년)</label><input type="number" name="years" value="{y}" min="0" max="30"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">과세표준</div><div class="metric-value" data-out="base">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">예상 양도세 (지방세 포함)</div><div class="metric-value" data-out="tax">-</div></div>
+    <div class="metric-box"><div class="metric-label">과세표준</div><div class="metric-value" data-out="base">{cg_base:,}원</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 양도세 (지방세 포함)</div><div class="metric-value" data-out="tax">{cg_total:,}원</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 양도소득세 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -366,6 +400,9 @@ def generate_mega_expansion_pages(
             ("연기연금을 신청하면 얼마나 늘어나나요?", "수령 시기를 1년 늦출 때마다 연 7.2%(최대 5년, 36%)가 가산됩니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in pen_links if h != rel)
+        p_inc = min(6_170_000, max(390_000, m))
+        p_ben = round(((2_980_000 + p_inc) / 2) * 0.0115 * y)
+        p_ann = round(((2_980_000 + p_inc) / 2) * 0.0115 * y * 12)
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#life-hub">생활금융 계산기</a> › 국민연금</nav>
 <h1>{esc_fn(title)}</h1>
@@ -378,10 +415,11 @@ def generate_mega_expansion_pages(
     <div class="field"><label>총 가입기간 (년)</label><input type="number" name="years" value="{y}" min="10" max="40"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box highlight"><div class="metric-label">예상 월 수령액</div><div class="metric-value" data-out="benefit">-</div></div>
-    <div class="metric-box"><div class="metric-label">예상 연 수령액</div><div class="metric-value" data-out="annual">-</div></div>
+    <div class="metric-box highlight"><div class="metric-label">예상 월 수령액</div><div class="metric-value" data-out="benefit">{p_ben:,}원 / 월</div></div>
+    <div class="metric-box"><div class="metric-label">예상 연 수령액</div><div class="metric-value" data-out="annual">{p_ann:,}원 / 년</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 국민연금 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -406,6 +444,17 @@ def generate_mega_expansion_pages(
             ("관세청 고시환율은 언제 기준인가요?", "결제일이 아니라 물품이 한국에 입항해 수입신고되는 주의 관세청 고시환율이 적용됩니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in cus_links if h != rel)
+        c_krw = u * 1380
+        if u <= lim:
+            c_duty_str = "0원 (면세 구간)"
+            c_vat_str = "0원"
+            c_tot = round(c_krw)
+        else:
+            c_d = c_krw * 0.08
+            c_v = (c_krw + c_d) * 0.10
+            c_duty_str = f"{round(c_d):,}원"
+            c_vat_str = f"{round(c_v):,}원"
+            c_tot = round(c_krw + c_d + c_v)
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#life-hub">생활금융 계산기</a> › 해외직구 관부가세</nav>
 <h1>{esc_fn(title)}</h1>
@@ -420,11 +469,12 @@ def generate_mega_expansion_pages(
     <div class="field"><label>관세율 (%)</label><input type="number" name="duty_pct" value="8" step="1"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box"><div class="metric-label">예상 관세</div><div class="metric-value" data-out="duty">-</div></div>
-    <div class="metric-box"><div class="metric-label">예상 부가세 (10%)</div><div class="metric-value" data-out="vat">-</div></div>
-    <div class="metric-box highlight"><div class="metric-label">총 예상 지출액</div><div class="metric-value" data-out="total">-</div></div>
+    <div class="metric-box"><div class="metric-label">예상 관세</div><div class="metric-value" data-out="duty">{c_duty_str}</div></div>
+    <div class="metric-box"><div class="metric-label">예상 부가세 (10%)</div><div class="metric-value" data-out="vat">{c_vat_str}</div></div>
+    <div class="metric-box highlight"><div class="metric-label">총 예상 지출액</div><div class="metric-value" data-out="total">{c_tot:,}원</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 금액대 해외직구 관부가세 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -449,6 +499,8 @@ def generate_mega_expansion_pages(
             ("전세대출 이자와 월세 전환율 중 무엇을 비교해야 하나요?", "전세대출 금리가 임대인의 전월세 전환율보다 낮다면 전세대출을 받아 전세로 거주하는 것이 유리합니다."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in jw_links if h != rel)
+        jw_mo = round((d * (r / 100)) / 12)
+        jw_yr = round(d * (r / 100))
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#life-hub">생활금융 계산기</a> › 전월세 전환</nav>
 <h1>{esc_fn(title)}</h1>
@@ -461,10 +513,11 @@ def generate_mega_expansion_pages(
     <div class="field"><label>전월세 전환율 (연 %)</label><input type="number" name="rate" value="{r}" step="0.1"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box highlight"><div class="metric-label">적정 월세 환산액</div><div class="metric-value" data-out="monthly">-</div></div>
-    <div class="metric-box"><div class="metric-label">연간 월세 합계</div><div class="metric-value" data-out="yearly">-</div></div>
+    <div class="metric-box highlight"><div class="metric-label">적정 월세 환산액</div><div class="metric-value" data-out="monthly">{jw_mo:,}원 / 월</div></div>
+    <div class="metric-box"><div class="metric-label">연간 월세 합계</div><div class="metric-value" data-out="yearly">{jw_yr:,}원 / 년</div></div>
   </div>
 </section>
+{rep_block_for(rel)}
 {faq_html}
 <section class="card"><h2>다른 보증금 전월세 전환 계산기</h2><div class="link-grid">{related}</div></section>
 """
@@ -493,6 +546,10 @@ def generate_mega_expansion_pages(
             ("Is a 60-month or 72-month car loan better?", "Shorter terms like 48-60 months save thousands in interest compared to 72-month loans."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in auto_links if h != rel)
+        ua_loan = p - int(p * 0.2)
+        ua_mr = 6.5 / 100 / 12
+        ua_pmt = ua_loan * (ua_mr * (1 + ua_mr) ** m) / ((1 + ua_mr) ** m - 1)
+        ua_int = max(0.0, ua_pmt * m - ua_loan)
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">Home</a> › <a href="../index.html#en-pro-hub">Global USD Pro Tools</a> › US Auto Loan</nav>
 <h1>{esc_fn(title)}</h1>
@@ -507,8 +564,8 @@ def generate_mega_expansion_pages(
     <div class="field"><label>APR (%)</label><input type="number" name="apr" value="6.5" step="0.25"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box highlight"><div class="metric-label">Monthly Car Payment</div><div class="metric-value" data-out="monthly">-</div></div>
-    <div class="metric-box"><div class="metric-label">Total Interest Paid</div><div class="metric-value" data-out="interest">-</div></div>
+    <div class="metric-box highlight"><div class="metric-label">Monthly Car Payment</div><div class="metric-value" data-out="monthly">${round(ua_pmt):,}/mo</div></div>
+    <div class="metric-box"><div class="metric-label">Total Interest Paid</div><div class="metric-value" data-out="interest">${round(ua_int):,}</div></div>
   </div>
 </section>
 {faq_html}
@@ -549,8 +606,8 @@ def generate_mega_expansion_pages(
   </div>
   <div class="result-strip">
     <div class="metric-box highlight"><div class="metric-label">Annual Salary</div><div class="metric-value" data-out="annual">${annual:,}/yr</div></div>
-    <div class="metric-box"><div class="metric-label">Monthly Pay</div><div class="metric-value" data-out="monthly">-</div></div>
-    <div class="metric-box"><div class="metric-label">Biweekly Pay</div><div class="metric-value" data-out="biweekly">-</div></div>
+    <div class="metric-box"><div class="metric-label">Monthly Pay</div><div class="metric-value" data-out="monthly">${round(annual / 12):,}/mo</div></div>
+    <div class="metric-box"><div class="metric-label">Biweekly Pay</div><div class="metric-value" data-out="biweekly">${round(annual / 26):,}/2wks</div></div>
   </div>
 </section>
 {faq_html}
@@ -577,6 +634,9 @@ def generate_mega_expansion_pages(
             ("How is SaaS LTV calculated?", "Simple LTV equals Average Monthly Revenue Per Account (ARPA) divided by monthly customer churn rate."),
         ])
         related = "".join(f'<a class="link-pill" href="../{esc_fn(hr)}">{esc_fn(lb)}</a>' for lb, hr in saas_links if hr != rel)
+        s_ltv = p / 0.04
+        s_ratio = s_ltv / cac
+        s_pb = cac / p
         body = f"""
 <nav class="breadcrumb"><a href="../index.html">Home</a> › <a href="../index.html#en-pro-hub">Global USD Pro Tools</a> › SaaS LTV:CAC</nav>
 <h1>{esc_fn(title)}</h1>
@@ -590,9 +650,9 @@ def generate_mega_expansion_pages(
     <div class="field"><label>Monthly Churn Rate (%)</label><input type="number" name="churn" value="4" step="0.5"></div>
   </div>
   <div class="result-strip">
-    <div class="metric-box highlight"><div class="metric-label">Customer LTV</div><div class="metric-value" data-out="ltv">-</div></div>
-    <div class="metric-box"><div class="metric-label">LTV : CAC Ratio</div><div class="metric-value" data-out="ratio">-</div></div>
-    <div class="metric-box"><div class="metric-label">CAC Payback</div><div class="metric-value" data-out="payback">-</div></div>
+    <div class="metric-box highlight"><div class="metric-label">Customer LTV</div><div class="metric-value" data-out="ltv">${round(s_ltv):,}</div></div>
+    <div class="metric-box"><div class="metric-label">LTV : CAC Ratio</div><div class="metric-value" data-out="ratio">{s_ratio:.1f}x</div></div>
+    <div class="metric-box"><div class="metric-label">CAC Payback</div><div class="metric-value" data-out="payback">{s_pb:.1f} mos</div></div>
   </div>
 </section>
 {faq_html}

@@ -585,11 +585,14 @@ def generate_web_tool_pages(
     pages: list[Any] = []
 
     for s in specs:
+        from pseo_engine.rep_blocks import rep_block_for
+
         # Korean page
         rel_kr = f"tools/{s.slug}.html"
         url_kr = f"{cfg.site_url}/{rel_kr}"
         faq_html, faq_ld = faq_section_fn(s.kr_faqs)
         related = "".join(f'<a class="link-pill" href="../{esc_fn(h)}">{esc_fn(l)}</a>' for l, h in kr_links if h != rel_kr)
+        rep_block = rep_block_for(rel_kr)
         body_kr = f"""
 <nav class="breadcrumb"><a href="../index.html">홈</a> › <a href="../index.html#tools-hub">무료 웹 유틸리티</a> › {esc_fn(s.kr_h1)}</nav>
 <h1>{esc_fn(s.kr_h1)}</h1>
@@ -599,6 +602,7 @@ def generate_web_tool_pages(
   <h2>브라우저에서만 실행되는 도구</h2>
   {s.ui_html_kr}
 </section>
+{rep_block}
 {adsense_slot_fn(cfg, f"tool-kr-{s.slug}-mid")}
 <section class="card">
   <h2>사용 방법 및 보안 안내</h2>

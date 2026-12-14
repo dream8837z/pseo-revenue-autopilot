@@ -13,6 +13,13 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from pseo_engine.aff_policy import FALLBACK_LINKS, health_check_links
+from pseo_engine.adsense_guardian import (
+    learn_from_rejection,
+    render_guardian_markdown,
+    rollback_policy,
+    run_guardian,
+    write_guardian_outputs,
+)
 from pseo_engine.autopilot_brain import (
     HealthReport,
     check_affiliate_links,
@@ -112,12 +119,38 @@ def cmd_run(cfg: SiteConfig) -> int:
     )
 
     # R-16: snapshot page hashes before the build; cache miss -> live sitemap lastmod, IndexNow 0
+    stale_status = cfg.dist_dir / "status.html"
+    if stale_status.exists():
+        stale_status.unlink()
     hash_run = HashRun.begin(cfg.data_dir, cfg.site_url, live_fetch=not cfg.dry_run)
     pages = generate_site(cfg, products, subsidies, is_sample_data=is_sample, hash_run=hash_run)
-    report = audit_dist(cfg.dist_dir, site_url=cfg.site_url, data_dir=cfg.data_dir)
-    index_result = submit_indexnow(cfg, hash_run.indexnow_urls())
 
-    # 3) Self-Evolution tracking (detect new high-rate / new subsidy items vs previous run)
+    # 3) Autonomous AdSense Guardian (evaluate -> quarantine auto-heal -> policy evolution -> deploy gate)
+    guardian_decision = run_guardian(
+        cfg.dist_dir,
+        site_url=cfg.site_url,
+        data_dir=cfg.data_dir,
+        monetization_mode=cfg.monetization_mode,
+        adsense_client_id=cfg.adsense_client_id,
+        is_sample_data=is_sample,
+        auto_heal=True,
+        persist_learning=True,
+    )
+    if guardian_decision.healed_pages:
+        hash_run.indexable -= set(guardian_decision.healed_pages)
+    guardian_report_path = write_guardian_outputs(cfg.data_dir, guardian_decision)
+
+    report = audit_dist(cfg.dist_dir, site_url=cfg.site_url, data_dir=cfg.data_dir)
+    if guardian_decision.verdict == "BLOCK_DEPLOY":
+        print(
+            f"::error title=adsense_guardian_block::score={guardian_decision.readiness_score:.1f} "
+            f"critical={len(guardian_decision.evaluation.critical_findings)}"
+        )
+        index_result = {"mode": "blocked", "count": 0, "message": "blocked by AdSense Guardian"}
+    else:
+        index_result = submit_indexnow(cfg, hash_run.indexnow_urls())
+
+    # 4) Self-Evolution tracking (detect new high-rate / new subsidy items vs previous run)
     highlights = [f"[금리] {p.bank_name} {p.product_name} ({p.max_rate_pct:.2f}%)" for p in products[:5]] + [
         f"[보조금] {s.title} ({s.agency})" for s in subsidies[:5]
     ]
@@ -137,20 +170,25 @@ def cmd_run(cfg: SiteConfig) -> int:
     )
     status_path = write_health_outputs(cfg.data_dir, cfg.dist_dir, health, cfg.site_name)
 
-    print(f"[1/5] 금융 데이터 수집 완료: {len(products)}건 ({fin_src})")
-    print(f"[2/5] 보조금 데이터 수집 완료: {len(subsidies)}건 ({sub_src})")
-    print(f"[3/5] pSEO 정적 사이트 빌드 완료: {len(pages)}개 페이지 -> {cfg.dist_dir}")
+    print(f"[1/6] 금융 데이터 수집 완료: {len(products)}건 ({fin_src})")
+    print(f"[2/6] 보조금 데이터 수집 완료: {len(subsidies)}건 ({sub_src})")
+    print(f"[3/6] pSEO 정적 사이트 빌드 완료: {len(pages)}개 페이지 -> {cfg.dist_dir}")
     print(
-        f"[4/5] SEO 품질 감사: {'PASS' if report.passed else 'FAIL'} "
+        f"[4/6] 애드센스 자율판단 게이트: {guardian_decision.verdict} "
+        f"(준비도 {guardian_decision.readiness_score:.1f}점, 격리 {len(guardian_decision.healed_pages)}건, "
+        f"연속 {guardian_decision.green_streak}/{guardian_decision.required_green_streak}회) -> {guardian_report_path}"
+    )
+    print(
+        f"[5/6] SEO 품질 감사: {'PASS' if report.passed else 'FAIL'} "
         f"(HTML {report.total_html_pages}개, 깨진 링크 {len(report.broken_internal_links)}건, "
         f"중복 제목 {len(report.duplicate_titles)}건)"
     )
     print(
-        f"[5/5] 자가진단·진화 리포트: {overall} | 제휴 링크 {sum(1 for l in link_healths if l.alive)}/{len(link_healths)} 정상 "
+        f"[6/6] 자가진단·진화 리포트: {overall} | 제휴 링크 {sum(1 for l in link_healths if l.alive)}/{len(link_healths)} 정상 "
         f"| 신규 탐지 {len(new_evo)}건 -> {status_path}"
     )
     print(f"      IndexNow: {index_result['message']}")
-    if os.environ.get("ENABLE_X_AUTOPOST", "").strip().lower() in {"1", "true", "yes"}:
+    if os.environ.get("ENABLE_X_AUTOPOST", "").strip().lower() in {"1", "true", "yes"} and guardian_decision.verdict != "BLOCK_DEPLOY":
         top_p = max(products, key=lambda x: x.max_rate_pct, default=None)
         top_s = subsidies[0] if subsidies else None
         rate_line = (
@@ -172,7 +210,7 @@ def cmd_run(cfg: SiteConfig) -> int:
                 with open(summary, "a", encoding="utf-8") as fh:
                     fh.write("- WARNING: X API 402, daily post skipped (status=unknown)\n")
         print(f"      X Auto-Post: mode={x_res.get('mode')} status={x_res.get('status', '-')}")
-    return 0 if report.passed else 1
+    return 0 if (report.passed and guardian_decision.verdict != "BLOCK_DEPLOY") else 1
 
 
 def cmd_audit(cfg: SiteConfig, *, summary: bool = False) -> int:
@@ -193,6 +231,58 @@ def cmd_audit(cfg: SiteConfig, *, summary: bool = False) -> int:
             print(f"  {line}")
     print(f"최종 결과: {'PASS' if report.passed else 'FAIL'}")
     return 0 if report.passed else 1
+
+
+def cmd_guardian(cfg: SiteConfig, *, no_heal: bool = False, as_json: bool = False) -> int:
+    import json
+
+    decision = run_guardian(
+        cfg.dist_dir,
+        site_url=cfg.site_url,
+        data_dir=cfg.data_dir,
+        monetization_mode=cfg.monetization_mode,
+        adsense_client_id=cfg.adsense_client_id,
+        is_sample_data=cfg.dry_run,
+        auto_heal=not no_heal,
+        persist_learning=False,
+    )
+    if as_json:
+        out = {
+            "verdict": decision.verdict,
+            "readiness_score": decision.readiness_score,
+            "submission_ready": decision.submission_ready,
+            "green_streak": decision.green_streak,
+            "required_green_streak": decision.required_green_streak,
+            "healed_pages": decision.healed_pages,
+            "recommended_monetization_mode": decision.recommended_monetization_mode,
+            "monetization_ready": decision.monetization_ready,
+            "monetization_reason": decision.monetization_reason,
+            "pillar_scores": decision.evaluation.pillar_scores,
+            "critical_count": len(decision.evaluation.critical_findings),
+            "warning_count": len(decision.evaluation.warning_findings),
+            "max_pairwise_jaccard": decision.evaluation.max_pairwise_jaccard,
+        }
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print(render_guardian_markdown(decision))
+    return 1 if decision.verdict == "BLOCK_DEPLOY" else 0
+
+
+def cmd_learn_rejection(cfg: SiteConfig, *, reason: str, urls: str = "", notes: str = "") -> int:
+    import json
+
+    affected = [u.strip() for u in (urls or "").split(",") if u.strip()]
+    res = learn_from_rejection(cfg.data_dir, reason, affected_urls=affected, notes=notes)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_guardian_rollback(cfg: SiteConfig, *, gen: int) -> int:
+    import json
+
+    res = rollback_policy(cfg.data_dir, gen)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
 
 
 class _ReusableTCPServer(socketserver.TCPServer):
@@ -232,9 +322,18 @@ def main(argv: list[str] | None = None) -> int:
         description="공공데이터 기반 완전 자동화 pSEO 수익 파이프라인 CLI",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("run", help="데이터 수집 -> 63개+ SEO 페이지 빌드 -> SEO 감사 -> IndexNow 실행")
+    sub.add_parser("run", help="데이터 수집 -> SEO 페이지 빌드 -> 애드센스 자율판단 -> SEO 감사 -> IndexNow 실행")
     audit_p = sub.add_parser("audit", help="dist/ 디렉터리 SEO·YMYL 품질 감사")
     audit_p.add_argument("--summary", action="store_true", help="디렉터리별 index/noindex/canonical 수 출력")
+    guard_p = sub.add_parser("guardian", help="dist/ 애드센스 승인 거부 방지 자율판단 스코어카드")
+    guard_p.add_argument("--no-heal", action="store_true", help="자동 격리 치유 없이 진단만 수행")
+    guard_p.add_argument("--json", action="store_true", help="JSON 형식으로 출력")
+    rej_p = sub.add_parser("learn-rejection", help="애드센스 심사 반려 사유를 자율학습 정책에 반영")
+    rej_p.add_argument("--reason", required=True, help="반려 사유 원문 또는 코드")
+    rej_p.add_argument("--urls", default="", help="문제가 지적된 쉼표 구분 상대/전체 URL")
+    rej_p.add_argument("--notes", default="", help="운영자 참고 메모")
+    rb_p = sub.add_parser("guardian-rollback", help="학습 이력의 특정 세대(gen) 정책으로 안전 롤백")
+    rb_p.add_argument("--gen", type=int, required=True, help="복원할 정책 generation 번호 (0=기본값)")
     serve_p = sub.add_parser("serve", help="빌드된 dist/ 로컬 미리보기 서버 실행")
     serve_p.add_argument("--port", type=int, default=8080, help="로컬 포트 (기본: 8080)")
     sub.add_parser("revenue-sim", help="월간 트래픽별 예상 애드센스 + CPA 수익 시뮬레이션")
@@ -246,6 +345,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_run(cfg)
     if args.command == "audit":
         return cmd_audit(cfg, summary=args.summary)
+    if args.command == "guardian":
+        return cmd_guardian(cfg, no_heal=args.no_heal, as_json=args.json)
+    if args.command == "learn-rejection":
+        return cmd_learn_rejection(cfg, reason=args.reason, urls=args.urls, notes=args.notes)
+    if args.command == "guardian-rollback":
+        return cmd_guardian_rollback(cfg, gen=args.gen)
     if args.command == "serve":
         return cmd_serve(cfg, args.port)
     if args.command == "revenue-sim":

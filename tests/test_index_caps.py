@@ -35,12 +35,12 @@ class TestCaps(unittest.TestCase):
             for d, cap in FIXED.items():
                 self.assertLessEqual(report.index_counts[d]["index"], cap, d)
             for d, c in report.index_counts.items():
-                if d and d not in FIXED and d != "apt":
+                if d and d not in FIXED and d not in ("apt", "guides"):
                     total = sum(c.values())
                     self.assertLessEqual(c["index"], max(3, -(-total * 4 // 10)), d)
             total_index = sum(c["index"] for c in report.index_counts.values())
-            self.assertGreaterEqual(total_index, 130)
-            self.assertLessEqual(total_index, 220)
+            self.assertGreaterEqual(total_index, 45)
+            self.assertLessEqual(total_index, 65)
             self.assertTrue(report.summary_lines()[-1].startswith("TOTAL"))
 
 

@@ -1,20 +1,24 @@
 # 핀툴랩(FinToolLab) 계산기
 
-> 예금 이자, 대출 월 상환액, 연봉 실수령액 같은 생활 금융 계산기 모음입니다. 계산에 쓴 공공데이터의 기준일과 출처를 각 페이지에 함께 적습니다.
+> 예금 이자, 대출 월 상환액, 연봉 실수령액 같은 생활 금융 계산기와 심층 가이드 모음입니다. 계산에 쓴 공공데이터의 기준일과 출처를 각 페이지에 함께 적습니다.
+
+## 심층 가이드
+- [금융·절세 심층 가이드 12선](https://dream8837z.github.io/pseo-revenue-autopilot/guides/index.html): 예적금·주담대·전월세·연봉·연말정산·부동산·연금 핵심 가이드
 
 ## 카테고리
 - [예적금·투자](https://dream8837z.github.io/pseo-revenue-autopilot/category/savings/): 정기예금·적금 세후 이자, 적립식 투자
 - [대출](https://dream8837z.github.io/pseo-revenue-autopilot/category/loan/): 주택담보대출·전세자금대출 월 상환액
-- [연봉·세금](https://dream8837z.github.io/pseo-revenue-autopilot/category/salary-tax/): 연봉 실수령액, 퇴직금, 증여세·양도소득세
+- [연봉·세금](https://dream8837z.github.io/pseo-revenue-autopilot/category/salary-tax/): 연봉 실수령액, 연말정산, 퇴직금, 증여세·양도소득세
 - [부동산·청약](https://dream8837z.github.io/pseo-revenue-autopilot/category/realestate/): 실거래가, 취득세·중개보수, 청약 가점
 - [정부지원](https://dream8837z.github.io/pseo-revenue-autopilot/category/gov-support/): 지역·대상별 지원금, 창업 지원사업
-- [생활·의료](https://dream8837z.github.io/pseo-revenue-autopilot/category/life/): 국민연금, 해외직구 관부가세, 자동차 할부
+- [생활·의료](https://dream8837z.github.io/pseo-revenue-autopilot/category/life/): 국민연금, 해외직구 관부가세, 자동차 할부, 실손보험
 - [변환 도구](https://dream8837z.github.io/pseo-revenue-autopilot/category/convert-tools/): 평수 변환, BMI, 브라우저 웹 도구
 
 ## 데이터 출처
 - 금융감독원 금융상품통합비교공시(예적금·대출 금리)
-- 행정안전부 보조금24, 창업진흥원 K-Startup
+- 행정안전부 지방세법·보조금24, 창업진흥원 K-Startup
 - 국토교통부 실거래가 공개시스템, 한국부동산원 청약홈
+- 건강보험심사평가원, 관세청, 한국은행·법무부
 - 국세청·국민연금공단 고시 요율(연도별 요율 파일, 확인되지 않은 값은 '확인 필요'로 표시)
 
 ## 운영

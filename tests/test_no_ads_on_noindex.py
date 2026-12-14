@@ -36,7 +36,7 @@ class TestNoAdsOnNoindex(unittest.TestCase):
                     self.assertFalse(has_ads, rel)
                 elif has_ads:
                     with_ads += 1
-            self.assertGreater(with_ads, 50)
+            self.assertGreaterEqual(with_ads, 45)
 
 
 if __name__ == "__main__":

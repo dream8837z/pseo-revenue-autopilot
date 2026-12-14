@@ -47,6 +47,8 @@ class SiteConfig:
     data_dir: Path
     dist_dir: Path
     dry_run: bool
+    monetization_mode: str = "adsense_review"
+    adsense_slot_guide_mid: str = ""
 
     @classmethod
     def from_env(cls, base_dir: Path | None = None) -> "SiteConfig":
@@ -59,6 +61,8 @@ class SiteConfig:
             data_dir = root / data_dir
         if not dist_dir.is_absolute():
             dist_dir = root / dist_dir
+        raw_mode = os.environ.get("MONETIZATION_MODE", "adsense_review").strip().lower()
+        mode = "monetize" if raw_mode == "monetize" else "adsense_review"
         return cls(
             site_name=os.environ.get("SITE_NAME", "핀툴랩"),
             site_url=site_url,
@@ -85,4 +89,6 @@ class SiteConfig:
             data_dir=data_dir,
             dist_dir=dist_dir,
             dry_run=_env_bool("DRY_RUN", True),
+            monetization_mode=mode,
+            adsense_slot_guide_mid=os.environ.get("ADSENSE_SLOT_GUIDE_MID", "").strip(),
         )

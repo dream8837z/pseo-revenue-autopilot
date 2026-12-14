@@ -8,7 +8,7 @@ from typing import Any, Callable
 from pseo_engine.aff_policy import AUTO_RENT, MONEY_CARD
 from pseo_engine.config import SiteConfig
 from pseo_engine.rates import load_rates, settlement_year, site_year
-from pseo_engine.rep_blocks import REPRESENTATIVES, salary_rep_block
+from pseo_engine.rep_blocks import REPRESENTATIVES, rep_block_for, salary_rep_block
 from pseo_engine.year_end import rates_table_html, salary_rate_data_attrs, year_end_refund_page
 from pseo_engine.extra_calculators import (
     calculate_kr_auto_finance,
@@ -342,6 +342,7 @@ def generate_extra_pages(
     <div class="metric-box"><div class="metric-label">예상 실업급여 총액</div><div class="metric-value" data-out="unemp">{fmt_krw_fn(res['total_unemployment_krw'])}</div></div>
   </div>
 </section>
+{rep_block_for(rel_path, year=year)}
 {affiliate_box_fn("salary-tax", "severance")}
 {faq_html}
 <section class="card"><h2>다른 근속·월급 퇴직금 계산기</h2><div class="link-grid">{related}</div></section>
@@ -394,6 +395,7 @@ def generate_extra_pages(
     <div class="metric-box highlight"><div class="metric-label">총 예상 부대비용</div><div class="metric-value" data-out="total">{fmt_krw_fn(int(res['total_closing_cost_krw']))}</div></div>
   </div>
 </section>
+{rep_block_for(rel_path, year=year)}
 {affiliate_box_fn("realestate", "realestate")}
 {faq_html}
 <section class="card"><h2>다른 금액대 부동산 취득세 계산기</h2><div class="link-grid">{related}</div></section>
@@ -442,6 +444,7 @@ def generate_extra_pages(
     <div class="metric-box"><div class="metric-label">총 할부 이자</div><div class="metric-value" data-out="interest">{fmt_krw_fn(res['total_interest_krw'])}</div></div>
   </div>
 </section>
+{rep_block_for(rel_path, year=year)}
 {affiliate_box_fn("life", "auto", fin_cpa=AUTO_RENT)}
 {faq_html}
 <section class="card"><h2>다른 차량가·할부기간 계산기</h2><div class="link-grid">{related}</div></section>
